@@ -80,7 +80,7 @@ a credential belongs to is half the rotation procedure.
 | `NEXT_PUBLIC_GTM_ID` | Google Tag Manager container ID | — | ✓ | ✓ |
 | `NEXT_PUBLIC_SITE_URL` | Site canonical URL (defaults to accidentalrecipes.com) | — | ✓ | ✓ |
 | `MCP_SERVER_URL` | Railway base URL the frontend talks to | — | ✓ | ✓ |
-| `FRONTEND_URL` | Netlify URL the MCP IndexNow hook POSTs to (`https://accidentalrecipes.com`) | ✓ | — | — |
+| `FRONTEND_URL` | Retired at the step 2g cutover (decision 209): biga-mcp reads the IndexNow host from `pageHost` in `sites/accidental-recipes.json`. Ted removes the Railway variable after the maintenance window | ✓ (until removed) | — | — |
 | `SENTRY_ORG` / `SENTRY_PROJECT` | Sentry org/project name (build-time) | — | ✓ | — |
 
 ### Local-only / runtime flags

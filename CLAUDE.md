@@ -115,16 +115,27 @@ for the first time should be: "what is this — this is interesting."
 
 **MCP server is the only data source.**
 Never query Postgres directly. Never import from Biga Technical.
-All data comes through Biga-MCP tools:
-- `get_recipe(slug: string)`
-- `search_recipes(query: string, limit: number)`
-- `search_content(query?, include_ids?, exclude_ids?, limit?)` — combined text + ingredient filter
-- `get_ingredient(wikidataId: string)`
-- `get_seo_metadata(slug: string)`
-- `list_ingredients()`
-- `get_ingredient_frequencies()` — recipe count per ingredient
-- `get_recipes_by_ingredient(wikidataIds: string[], limit: number)`
-- `health_check()`
+All data comes through the generic Biga-MCP read tools, called only through
+the wrappers in `lib/mcp-client.ts` (step 2g2, 2FI-789):
+- `get_content({ id } | { url } | { type, slug })`: one record, as
+  `{ record, siteDefaults, references }`. `references` summarizes every record
+  this one points to (type, name, url, Wikidata ID, category Terms); pages take
+  names and links from it and never look records up themselves (decision 222).
+- `search_content({ query?, type?, limit?, linksTo?, notLinksTo? })`: live,
+  listed records only, at most 200; each result is
+  `{ record, siteDefaults, references }` (decision 237). `linksTo` and
+  `notLinksTo` take record ids (decision 207).
+- `get_jsonld({ id } | { url } | { type, slug })`: the record's JSON-LD.
+- `count_links({ type })`: for each live record of that type, how many live
+  records link to it (decision 208).
+
+A body `{ error: 'not found' }` throws `McpNotFoundError` (pages answer 404);
+any other `error` throws `McpToolError` (pages render `McpError`), decision 230.
+The old recipe tools (`get_recipe`, `get_seo_metadata`, `list_ingredients` and
+the rest) are retired; a source guard test fails if any file names them.
+Client components never import `lib/mcp-client.ts` (it reaches
+`node:child_process` through the transport); the browser goes through
+`/api/mcp`, which allows only `search_content` and `count_links` (decision 231).
 
 **MCP transport is dual-mode (2FI-100, resolved Session 9).**
 - **Production (Netlify):** `MCP_SERVER_URL` set → `lib/mcp-transport.ts`
@@ -231,13 +242,14 @@ in spawn options. Omitting this causes DATABASE_URL and other environment
 variables to be absent three layers downstream.
 
 **JSON-LD is injected, not constructed.**
-The frontend injects the blob returned by `get_seo_metadata` into
-`<script type="application/ld+json">` through `components/JsonLd.tsx`,
-the only file that writes a JSON-LD script tag or uses
-`dangerouslySetInnerHTML` (a test in `components/JsonLd.test.tsx`
-enforces this). It does not modify the blob, merge additional fields, or
-construct JSON-LD from `get_recipe` data. The MCP server owns the
-JSON-LD shape. `JsonLd` serializes with `serializeJsonLd`
+Every page that renders a record (recipe, ingredient, Term) injects the
+object returned by `get_jsonld` into `<script type="application/ld+json">`
+through `components/JsonLd.tsx`, the only file that writes a JSON-LD script
+tag or uses `dangerouslySetInnerHTML` (a test in `components/JsonLd.test.tsx`
+enforces this; the `/id/{uuid}` route may name the `application/ld+json`
+media type for its response, decision 229). It does not modify the object,
+merge additional fields, or construct JSON-LD from `get_content` data
+(decision 227). The MCP server owns the JSON-LD shape. `JsonLd` serializes with `serializeJsonLd`
 (`lib/json-ld.ts`), which writes every `<` as the JSON Unicode escape
 for `<`, so text in a field cannot close the script tag; the parsed
 JSON-LD is unchanged. Known gap: Wikidata `sameAs` links not yet present
@@ -245,23 +257,20 @@ in output (2FI-124 — parallel track, do not compensate in frontend).
 
 ---
 
-## Title resolution — priority chain
+## Page attributes from a record (step 2g2, decisions 224 to 226)
 
-Never assume a field exists. Resolve display title in this order:
-1. `meta.titleOverride` (if non-null)
-2. `title` (top-level field on `get_recipe` response)
-3. Slug humanized — hyphens to spaces, title-cased — last resort only
-
-Apply this chain consistently:
+Every record page takes these from the record through `lib/record-page.ts`:
 
 | Output | Source |
 |--------|--------|
-| URL / route | `slug` — always, never derived from title |
-| `<title>` tag | titleOverride → title → slug humanized |
-| `<h1>` | title → titleOverride → slug humanized |
-| `<meta name="description">` | headnote — omit entirely if null |
-| JSON-LD `name` | titleOverride → title |
-| JSON-LD `description` | headnote — omit entirely if null |
+| Record lookup | `get_content({ url: recordUrlFor(path) })`: the site host plus the page's own path |
+| Links to other pages | `pagePath(record.url)`: the path only, so local copies and previews link to themselves |
+| `<title>` tag | `seoTitle`, else `name`; the layout adds the site name. No slug fallback |
+| `<h1>` | `name` |
+| `<meta name="description">` | first present of `metaDescription`, `narrative.description`, `narrative.summary`, `narrative.body`, Markdown stripped. None: `description: null`, so the layout's site description is not inherited (decision 214) |
+| Canonical | `record.canonical`, absolute |
+| Robots | `record.noindex`, else `siteDefaults.noindex`; true renders `noindex, follow`; otherwise no robots tag |
+| JSON-LD | `get_jsonld`, through `<JsonLd>` |
 
 ---
 
@@ -289,20 +298,21 @@ implementation.
 Recipe grid as primary surface. 56 recipes in catalog as of 2026-04-02.
 
 **Recipe grid**: Default entry point for all audiences. Each card shows
-title, headnote preview (omit if null), ingredient count. No images on
-cards — not populated. Links to `/recipes/[slug]`.
+the name, headnote preview (omit if null), ingredient count. No images on
+cards. Links to the path of the record's `url`.
 
-**Search**: Single text input. Calls `search_recipes(query, limit: 20)`
+**Search**: Single text input. Calls `search_content` with `type: 'Recipe'`
 on submit or debounced input. Results replace the grid. Postgres
 full-text against titles and headnotes — not semantic search. Do not
 describe it as anything more than it is. Empty query: show full grid.
 No results: clean empty state, no fallback suggestions.
 
-**Browse by ingredient**: Secondary surface. Calls `list_ingredients()`
-to populate. Links to `/ingredients/[wikidataId]`. Ingredients with
-`wikidata_id: null` render as plain text without a link. This surface
-demonstrates the knowledge graph — keep it visually secondary to the
-recipe grid.
+**Browse by ingredient**: Secondary surface. Lists Entities with
+`search_content({ type: 'Entity', limit: 200 })`, grouped under the category
+names in each result's `references`, with counts from
+`count_links({ type: 'Entity' })`. Filtering sends Entity ids as `linksTo` /
+`notLinksTo`. This surface demonstrates the knowledge graph. Keep it visually
+secondary to the recipe grid.
 
 What the home page must NOT have: hero banner, featured recipe carousel,
 editorial content, personalization UI (sessionStorage structure may exist
@@ -310,7 +320,7 @@ from prior sessions — do not remove it, but do not build UI against it now).
 
 ### Recipe — `/recipes/[slug]`
 
-Two MCP calls on page load: `get_recipe(slug)` and `get_seo_metadata(slug)`.
+Two MCP calls on page load: `get_content({ url })` and `get_jsonld({ url })`.
 
 Three zones, rendered in this order:
 
@@ -321,8 +331,9 @@ placeholder is acceptable. This is an intentional design state, not a bug.
 The placeholder component must accept an `imageSrc` prop for future use.
 
 **Structured data zone** — Ingredients and instructions rendered from
-typed fields. Each ingredient line: quantity, unit, name, preparation
-note. Wikidata entity progressive disclosure (see below). Instructions
+typed fields. Each ingredient line shows its stored `text` as authored
+(decision 223). Its item's name, category and link come from `references`
+through the progressive disclosure below. Instructions
 as numbered typed steps, not a prose blob. Design step component with
 an empty optional image slot per step — do not render it now.
 
@@ -342,26 +353,41 @@ Filterable by ingredient entity, category, enrichment confidence.
 Session-aware browsing state via `sessionStorage`. Not a static grid.
 
 ### Ingredient entity page — `/ingredients/[wikidataId]`
-A page for each Wikidata-linked ingredient. Shows:
-- Canonical Wikidata name
-- Colloquial name alongside canonical where they differ
-  (e.g. "coriander / cilantro") — both in the same element, not a tooltip
-- Ingredient category
-- All recipes using this ingredient
+A page for each ingredient (Entity record). The route segment is whatever the
+record's url ends with: a Q-number until step 3 (decision 198), or a slug for
+the Entities with no Wikidata ID. Shows:
+- The name, with alternate names alongside where the record has them
+  (e.g. "coriander / cilantro"), both in the same element, not a tooltip
+- The Wikidata ID
+- The category, named from `references` and linked to its Term page
+- All recipes using it: `search_content({ type: 'Recipe', linksTo: [id] })`
 
 This page makes the knowledge graph visible. No other recipe site has it.
 Treat it as a first-class deliverable, not an afterthought.
+
+### Term page — `/terms/[slug]` (decisions 202, 228)
+The Term's name and the Entities in it
+(`search_content({ type: 'Entity', linksTo: [id] })`). `noindex, follow` from
+`siteDefaults`; not in the sitemap.
+
+### Identity route — `/id/[uuid]` (decisions 201, 229)
+Reads the record by id with the read key: 303 to its `url`; with no url,
+200 with its JSON-LD as `application/ld+json`; drafts, unknown and malformed
+ids 404; any other error 500.
 
 ---
 
 ## Progressive disclosure — Wikidata entity tags
 
 Each ingredient line shows a subtle visual indicator (small dot or tag)
-when a Wikidata entity link exists for that ingredient (`entity` non-null).
-On tap or hover, expands to show: entity name, category, link to entity page.
+when its `item` is in the record's `references`. On tap or hover, expands to
+show: the name, category and Wikidata ID, and a link to the ingredient page
+when the summary has a `url`.
 
-Ingredients with `entity: null` render as plain text. No cue, no
-interaction, no visual distinction. They are just ingredients.
+A line with no `item`, or whose item is not in `references` (a draft, or an
+outside address), renders as plain text. A summary with no `url` gets no
+link: never a link built from a missing value such as `/ingredients/null`
+(decision 220).
 
 **Accessibility requirements — non-negotiable:**
 - Keyboard accessible: focus + Enter/Space triggers disclosure
@@ -479,34 +505,19 @@ respects the user's intelligence.
 | Cook time / prep time / difficulty | Not in data shape | Zone omitted entirely |
 | Nutrition / dietary / allergy | Not in data shape | Zone omitted entirely |
 | Step-level images | Not in data shape | Empty optional slot in step component |
-| Wikidata `sameAs` in JSON-LD | Missing pending 2FI-124 | Inject what `get_seo_metadata` returns |
+| Wikidata `sameAs` in JSON-LD | From the record's `wikidataId` | Inject what `get_jsonld` returns |
 | Content relationships (isPartOf, isBasedOn etc.) | Not yet in data shape | Zone omitted entirely — do not construct from frontend |
 | prepTime / cookTime / totalTime | Not yet in data shape | Zone omitted entirely when null |
 
 ---
 
-## Data Layer — Known Inconsistencies
-
-### IngredientLine.name
-The `name` field is documented as optional (`name?: string`) with a JSDoc note.
-This is intentional. The MCP server does not currently return `name` on ingredient
-lines. Display name derivation follows this priority:
-
-1. `entity.name` — when a Wikidata entity exists for the ingredient
-2. `rawString` — fallback when no entity is linked
-
-Do not remove the `name?: string` type definition. It documents intent and will
-be populated when the data layer catches up. Do not use it as a display source
-until it is confirmed present in live MCP responses.
-
----
-
 ## Sitemap and IndexNow
 
-**Sitemap** (`app/sitemap.ts`) — dynamic, MCP-driven, lastmod-only.
-- Uses `searchContent(limit: 200)` for URL discovery: recipes plus `/` and `/ingredients`
-- Individual `/ingredients/[wikidataId]` pages are omitted: they are noindex (thin, Q-number URLs) until 2FI-130 lands slugs
-- `lastmod` derived from `updated_at ?? created_at` on recipe entries
+**Sitemap** (`app/sitemap.ts`): MCP-driven, lastmod-only.
+- Uses `searchContent({ type: 'Recipe', limit: 200 })`: each recipe's `url`, plus `/` and `/ingredients`
+- A recipe that is noindex, or whose canonical is not its own url, is left out
+- Ingredient and Term pages are omitted: they are noindex
+- `lastmod` from `dateModified`, else `datePublished`
 - **No `changeFrequency` or `priority`** — Google ignores both entirely
 - Static entries (`/`, `/ingredients`) use the most recent recipe timestamp
 - MCP failures are logged via `console.error` and degrade to static entries only
@@ -518,22 +529,24 @@ until it is confirmed present in live MCP responses.
 **IndexNow** — proactive URL submission to Bing/Yandex/Seznam/Naver.
 - API key file: `public/{key}.txt` (key value = filename without extension)
 - Submission library: `lib/indexnow.ts` — fire-and-forget, never throws
-- Webhook: `POST /api/indexnow` — accepts `{ slugs: string[] }`, auth via
+- Webhook: `POST /api/indexnow` accepts `{ urls: string[] }`, every entry an
+  https URL on this site's host (decision 232), auth via
   `Bearer INDEXNOW_SUBMIT_KEY` header
-- MCP hook: `src/hooks/notify-indexnow.ts` in `tedfay/biga-mcp` —
-  fires after `update_recipe`, `publish_recipe`, and
-  `update_recipe_image` on live recipes. `create_recipe` does not fire it:
-  new recipes are always drafts
+- MCP hook: `createIndexNowNotifier` in `src/hooks/notify-indexnow.ts` in
+  `tedfay/biga-mcp` posts `{ urls }` to the site settings file's `pageHost`
+  plus `/api/indexnow` (decision 209), after publish, unpublish and an update
+  of a live record. `create_content` does not fire it: new records are drafts
 - Config in `lib/site-config.ts` under `indexNow` block
 
 **Env vars for IndexNow:**
 - `INDEXNOW_API_KEY` — the key (same value as key filename), set on Netlify
 - `INDEXNOW_SUBMIT_KEY` — shared secret for webhook auth, set on both
   Netlify and Railway (MCP server)
-- `FRONTEND_URL` — set on Railway so MCP hooks know where to POST
+- `FRONTEND_URL` is retired: biga-mcp reads the host from its site settings
+  file (decision 209). Ted removes the Railway variable after the window.
 
 **For new Biga sites:** generate a UUID key, create `public/{key}.txt`,
-set 3 env vars. No code changes needed.
+set the 2 env vars. No code changes needed.
 
 ---
 
@@ -543,7 +556,6 @@ set 3 env vars. No code changes needed.
 |--------|---------|-------|
 | 2FI-101 | "Start Cooking" mode | Step-level timers, decluttered UI |
 | 2FI-102 | "What is this?" guided tour | Audience selector with contextual overlays |
-| 2FI-124 | `get_seo_metadata` Wikidata enrichment | Backend fix — parallel track, do not compensate in frontend |
 | — | Ingredient graph / natural language search | See roadmap doc in Linear |
 | 2FI-763 | Identity / login / personalization | Phase 3+. Reader login brings `visibility: private` (members-only content), decided 2026-11-25 |
 | — | Metric unit toggle | Structure supports it; UI not required yet |
@@ -552,7 +564,7 @@ set 3 env vars. No code changes needed.
 | — | Related recipes | Future rev |
 | — | Step-level timer extraction | Future rev |
 | TBD | Content relationships display | isPartOf, hasPart, isBasedOn, isRelatedTo — will come from MCP get_relationships tool. Do not construct in frontend. |
-| TBD | isBasedOn / isPartOf in JSON-LD | Will be emitted by get_seo_metadata once content_relationships table exists. Do not add to frontend JSON-LD construction. |
+| TBD | isBasedOn / isPartOf in JSON-LD | Emitted by `get_jsonld` from the record's derivation and relations. Do not add to frontend JSON-LD construction. |
 
 ---
 
