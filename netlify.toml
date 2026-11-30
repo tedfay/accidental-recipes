@@ -31,6 +31,14 @@
   status = 503
   force = true
 
+# 4. Retry-After on every response while these rules are live
+#    (decision 193). Set to the planned window length in seconds
+#    once the window time is picked; 14400 (4 hours) is a placeholder.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Retry-After = "14400"
+
 # ── Security response headers (2FI-167) ──────────────────────────
 # CSP allows: GA4, GTM, Sentry. Fonts are self-hosted (font-src 'self').
 # Next.js App Router requires 'unsafe-inline' for both scripts and styles.
