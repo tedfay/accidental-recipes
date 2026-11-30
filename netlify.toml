@@ -6,6 +6,31 @@
   command = "npm run build"
   publish = ".next"
 
+# ── REHEARSAL ONLY: maintenance 503 (do not merge) ─────────────
+# Rehearses the step 2g/h maintenance window on a deploy preview.
+# Rules are read top to bottom; the first match wins.
+# 1. Requests carrying the bypass cookie reach the site as normal.
+[[redirects]]
+  from = "/*"
+  to = "/:splat"
+  status = 200
+  force = true
+  conditions = {Cookie = ["ar_maintenance_bypass"]}
+
+# 2. robots.txt stays reachable (static copy of app/robots.ts output).
+[[redirects]]
+  from = "/robots.txt"
+  to = "/robots-maintenance.txt"
+  status = 200
+  force = true
+
+# 3. Everything else answers 503 with the maintenance page.
+[[redirects]]
+  from = "/*"
+  to = "/maintenance.html"
+  status = 503
+  force = true
+
 # ── Security response headers (2FI-167) ──────────────────────────
 # CSP allows: GA4, GTM, Sentry. Fonts are self-hosted (font-src 'self').
 # Next.js App Router requires 'unsafe-inline' for both scripts and styles.
