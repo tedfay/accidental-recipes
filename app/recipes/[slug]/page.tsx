@@ -8,6 +8,7 @@ import HeroPlaceholder from '@/components/HeroPlaceholder';
 import IngredientList from '@/components/IngredientList';
 import StepList from '@/components/StepList';
 import SignalZone from '@/components/SignalZone';
+import JsonLd from '@/components/JsonLd';
 
 /**
  * Recipe detail page — /recipes/[slug]
@@ -15,8 +16,9 @@ import SignalZone from '@/components/SignalZone';
  * Two MCP calls on page load: get_recipe(slug) and get_seo_metadata(slug).
  * Three zones rendered in order: primary, structured data, signal.
  *
- * JSON-LD is injected verbatim from get_seo_metadata. The frontend does
- * not modify the blob — the MCP server owns the JSON-LD shape.
+ * JSON-LD from get_seo_metadata is rendered through <JsonLd>, which
+ * escapes every < so field text cannot close the script tag. The data is
+ * not otherwise modified; the MCP server owns the JSON-LD shape.
  *
  * Static generation requires the MCP server at build time (2FI-100).
  */
@@ -71,11 +73,7 @@ export default async function RecipePage({ params }: PageProps) {
 
   return (
     <>
-      {/* JSON-LD — injected verbatim, never modified */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(seoData) }}
-      />
+      <JsonLd data={seoData} />
 
       {/* Breadcrumb */}
       <nav aria-label="Breadcrumb" className="mb-6 text-sm text-ink-muted">

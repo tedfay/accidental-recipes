@@ -1,6 +1,6 @@
 # Accidental Recipes — Frontend CLAUDE.md
 
-Last updated: 2026-11-25
+Last updated: 2026-11-30
 
 > Read this file completely before writing any code, creating any files,
 > or running any commands. These are constraints, not suggestions.
@@ -231,12 +231,17 @@ in spawn options. Omitting this causes DATABASE_URL and other environment
 variables to be absent three layers downstream.
 
 **JSON-LD is injected, not constructed.**
-The frontend injects the blob returned by `get_seo_metadata` directly
-into `<script type="application/ld+json">`. It does not modify the blob,
-merge additional fields, or construct JSON-LD from `get_recipe` data.
-The MCP server owns the JSON-LD shape. Known gap: Wikidata `sameAs`
-links not yet present in output (2FI-124 — parallel track, do not
-compensate in frontend).
+The frontend injects the blob returned by `get_seo_metadata` into
+`<script type="application/ld+json">` through `components/JsonLd.tsx`,
+the only file that writes a JSON-LD script tag or uses
+`dangerouslySetInnerHTML` (a test in `components/JsonLd.test.tsx`
+enforces this). It does not modify the blob, merge additional fields, or
+construct JSON-LD from `get_recipe` data. The MCP server owns the
+JSON-LD shape. `JsonLd` serializes with `serializeJsonLd`
+(`lib/json-ld.ts`), which writes every `<` as the JSON Unicode escape
+for `<`, so text in a field cannot close the script tag; the parsed
+JSON-LD is unchanged. Known gap: Wikidata `sameAs` links not yet present
+in output (2FI-124 — parallel track, do not compensate in frontend).
 
 ---
 
