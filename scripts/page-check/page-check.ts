@@ -26,7 +26,8 @@ export const USER_AGENT =
 // Decision 192: the bypass cookie's name, as written in netlify.toml.
 export const BYPASS_COOKIE = 'ar_maintenance_bypass';
 
-// Decision 243: a path no page uses. Its title identifies the not-found page.
+// Decisions 243 and 247: a path no page uses. Its robots value, with no
+// canonical, identifies a page showing the not-found page.
 export const MISSING_PATH = '/page-check-missing-page';
 
 // Decision 242: always checked, whatever else is found.
@@ -69,7 +70,7 @@ export interface RunResult {
     finishedAt: string;
     userAgent: string;
     bypassCookie: boolean;
-    notFoundTitle: string | null;
+    notFoundRobots: string[];
     pageCount: number;
     nodeVersion: string;
   };
@@ -302,10 +303,16 @@ export async function fetchPage(
   }
 }
 
-/** Decision 243: flag a page that shows the not-found page. */
-export function markNotFound(page: PageResult, notFoundTitle: string | null): PageResult {
-  if (!notFoundTitle || !page.title) return page;
-  return page.title.some((t) => t.value === notFoundTitle) ? { ...page, notFoundPage: true } : page;
+/**
+ * Decision 247 (revises 243): flag a page whose robots values equal the
+ * missing page's and that has no canonical. A probe with no robots value
+ * flags nothing. Only HTML pages carry robots, so other files never match.
+ */
+export function markNotFound(page: PageResult, notFoundRobots: string[]): PageResult {
+  if (notFoundRobots.length === 0 || !page.robots) return page;
+  const robots = page.robots.map((r) => r.value);
+  const same = robots.length === notFoundRobots.length && robots.every((r, i) => r === notFoundRobots[i]);
+  return same && (page.canonical ?? []).length === 0 ? { ...page, notFoundPage: true } : page;
 }
 
 export interface RunOptions {
@@ -325,7 +332,7 @@ export async function runCheck(options: RunOptions = {}): Promise<RunResult> {
   const siteHosts = [...new Set([new URL(base).host, new URL(DEFAULT_BASE).host])];
 
   const probe = await fetchPage(fetcher, base, MISSING_PATH, bypass);
-  const notFoundTitle = probe.result.title?.[0]?.value ?? null;
+  const notFoundRobots = (probe.result.robots ?? []).map((r) => r.value);
 
   const sitemap = await fetchPage(fetcher, base, '/sitemap.xml', bypass);
   const ingredients = await fetchPage(fetcher, base, '/ingredients', bypass);
@@ -342,7 +349,7 @@ export async function runCheck(options: RunOptions = {}): Promise<RunResult> {
     while (next < paths.length) {
       const path = paths[next++];
       const { result } = await fetchPage(fetcher, base, path, bypass);
-      pages[path] = markNotFound(result, notFoundTitle);
+      pages[path] = markNotFound(result, notFoundRobots);
     }
   }
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, paths.length) }, worker));
@@ -357,7 +364,7 @@ export async function runCheck(options: RunOptions = {}): Promise<RunResult> {
       finishedAt: now().toISOString(),
       userAgent: USER_AGENT,
       bypassCookie: bypass,
-      notFoundTitle,
+      notFoundRobots,
       pageCount: paths.length,
       nodeVersion: process.version,
     },

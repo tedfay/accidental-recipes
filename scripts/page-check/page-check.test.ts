@@ -131,15 +131,32 @@ describe('page discovery (decision 242)', () => {
   });
 });
 
-describe('markNotFound (decision 243)', () => {
-  const notFound = '404: This page could not be found.';
-  it('flags a page showing the not-found title whatever its status', () => {
-    const p = markNotFound({ status: 200, title: [{ value: notFound, inHead: true }] }, notFound);
-    expect(p.notFoundPage).toBe(true);
+describe('markNotFound (decision 247)', () => {
+  const tag = (value: string) => [{ value, inHead: true }];
+  const probe = ['noindex'];
+
+  it('flags a page with the probe robots and no canonical, whatever its status, title or H1', () => {
+    expect(markNotFound({ status: 200, title: tag('Accidental Recipes'), robots: tag('noindex'), h1: [] }, probe).notFoundPage).toBe(true);
+    expect(markNotFound({ status: 404, robots: tag('noindex'), canonical: [], h1: ['Page not found'] }, probe).notFoundPage).toBe(true);
   });
-  it('leaves other pages alone, and does nothing without a probe title', () => {
-    expect(markNotFound({ status: 200, title: [{ value: 'Garlic', inHead: true }] }, notFound).notFoundPage).toBeUndefined();
-    expect(markNotFound({ status: 200, title: [{ value: notFound, inHead: true }] }, null).notFoundPage).toBeUndefined();
+
+  it('does not flag the home page, which shares the not-found title', () => {
+    const home = { status: 200, title: tag('Accidental Recipes'), robots: [], canonical: tag('https://accidentalrecipes.com') };
+    expect(markNotFound(home, probe).notFoundPage).toBeUndefined();
+  });
+
+  it('does not flag a noindex page that has a canonical (ingredient and Term pages)', () => {
+    expect(markNotFound({ status: 200, robots: tag('noindex'), canonical: tag('/terms/allium') }, probe).notFoundPage).toBeUndefined();
+  });
+
+  it('needs the robots values to match exactly', () => {
+    expect(markNotFound({ status: 200, robots: tag('noindex, follow'), canonical: [] }, probe).notFoundPage).toBeUndefined();
+    expect(markNotFound({ status: 200, robots: [...tag('noindex'), ...tag('noindex')], canonical: [] }, probe).notFoundPage).toBeUndefined();
+  });
+
+  it('flags nothing when the probe has no robots value, and never a non-HTML file', () => {
+    expect(markNotFound({ status: 200, robots: [], canonical: [] }, []).notFoundPage).toBeUndefined();
+    expect(markNotFound({ status: 200, bodySha256: 'x' }, probe).notFoundPage).toBeUndefined();
   });
 });
 
@@ -151,7 +168,7 @@ function result(pages: RunResult['pages'], base = BASE): RunResult {
       finishedAt: '2026-12-01T00:01:00.000Z',
       userAgent: USER_AGENT,
       bypassCookie: false,
-      notFoundTitle: null,
+      notFoundRobots: [],
       pageCount: Object.keys(pages).length,
       nodeVersion: 'v22',
     },
@@ -220,7 +237,7 @@ describe('compareResults', () => {
 
 describe('runCheck', () => {
   const pages: Record<string, { status: number; type: string; body: string; location?: string }> = {
-    [MISSING_PATH]: { status: 404, type: 'text/html', body: '<head><title>Not found</title></head>' },
+    [MISSING_PATH]: { status: 404, type: 'text/html', body: '<head><title>Site</title><meta name="robots" content="noindex"></head>' },
     '/sitemap.xml': {
       status: 200,
       type: 'application/xml',
@@ -231,8 +248,8 @@ describe('runCheck', () => {
       type: 'text/html; charset=utf-8',
       body: '<head><title>Ingredients</title></head><a href="/ingredients/Q1">x</a><a href="/terms/allium">y</a>',
     },
-    '/': { status: 200, type: 'text/html', body: '<head><title>Home</title></head>' },
-    '/recipes/a': { status: 200, type: 'text/html', body: '<head><title>Not found</title></head>' },
+    '/': { status: 200, type: 'text/html', body: '<head><title>Site</title><link rel="canonical" href="https://accidentalrecipes.com"></head>' },
+    '/recipes/a': { status: 200, type: 'text/html', body: '<head><title>Site</title><meta name="robots" content="noindex"></head>' },
     '/ingredients/Q1': { status: 301, type: 'text/html', body: '', location: '/ingredients/Q2' },
     '/terms/allium': { status: 200, type: 'text/html', body: '<head><title>Allium</title></head>' },
     '/robots.txt': { status: 200, type: 'text/plain', body: 'User-agent: *' },
@@ -254,7 +271,7 @@ describe('runCheck', () => {
       ['/', '/ingredients', '/ingredients/Q1', '/old', '/recipes/a', '/robots.txt', '/sitemap.xml', '/terms/allium'],
     );
     expect(r.meta.pageCount).toBe(8);
-    expect(r.meta.notFoundTitle).toBe('Not found');
+    expect(r.meta.notFoundRobots).toEqual(['noindex']);
     expect(r.pages['/recipes/a'].notFoundPage).toBe(true);
     expect(r.pages['/'].notFoundPage).toBeUndefined();
     expect(r.pages['/ingredients/Q1']).toMatchObject({ status: 301, location: '/ingredients/Q2' });
