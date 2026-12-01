@@ -387,3 +387,402 @@
   from = "/$"
   to = "/"
   status = 301
+# ── Ingredient URLs changed by the Wikidata ID corrections (decision 221) ──
+# 66 old /ingredients/Q… URLs → the migrated record's URL. Generated 2026-11-30
+# from Ted's 2026-11-30 export and migration 0002's ingredient map.
+
+[[redirects]]
+  from = "/ingredients/Q283"
+  to = "/ingredients/Q7892"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q780"
+  to = "/ingredients/Q864693"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q7540"
+  to = "/ingredients/Q12533094"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q11002"
+  to = "/ingredients/Q4409456"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q11009"
+  to = "/ingredients/Q3320037"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q11577"
+  to = "/ingredients/Q61665121"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q23400"
+  to = "/ingredients/Q21546392"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q23485"
+  to = "/ingredients/Q3406628"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q25237"
+  to = "/ingredients/Q29472543"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q25284"
+  to = "/ingredients/Q65522500"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q26686"
+  to = "/ingredients/Q59659860"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q33466"
+  to = "/ingredients/Q14625808"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q33913"
+  to = "/ingredients/lemongrass"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q37153"
+  to = "/ingredients/Q961769"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q37937"
+  to = "/ingredients/Q12762973"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q38859"
+  to = "/ingredients/Q65522654"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q41611"
+  to = "/ingredients/Q65523167"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q43084"
+  to = "/ingredients/Q22915010"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q46871"
+  to = "/ingredients/Q208021"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q49391"
+  to = "/ingredients/Q3406628"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q58677"
+  to = "/ingredients/Q14328596"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q59798"
+  to = "/ingredients/Q2746643"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q81464"
+  to = "/ingredients/Q36814998"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q104819"
+  to = "/ingredients/Q89"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q129324"
+  to = "/ingredients/Q773987"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q134283"
+  to = "/ingredients/Q92581152"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q148668"
+  to = "/ingredients/Q3215980"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q162044"
+  to = "/ingredients/Q13241"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q264554"
+  to = "/ingredients/Q7892"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q371101"
+  to = "/ingredients/Q3226851"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q1118978"
+  to = "/ingredients/Q20856764"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q1524985"
+  to = "/ingredients/Q15046077"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q2157233"
+  to = "/ingredients/Q1093742"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q2724976"
+  to = "/ingredients/Q83165"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q2853420"
+  to = "/ingredients/Q23041045"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q3897473"
+  to = "/ingredients/Q178"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q15582782"
+  to = "/ingredients/Q25434"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q16590111"
+  to = "/ingredients/Q61505177"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q21887964"
+  to = "/ingredients/Q11190742"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q23769546"
+  to = "/ingredients/Q67206399"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q25849317"
+  to = "/ingredients/Q7892"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q28546558"
+  to = "/ingredients/Q23041045"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q35184881"
+  to = "/ingredients/Q181409"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q37203319"
+  to = "/ingredients/Q5190246"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q42728874"
+  to = "/ingredients/Q65561345"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q45935842"
+  to = "/ingredients/Q1144935"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q50907682"
+  to = "/ingredients/Q65522500"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q65099256"
+  to = "/ingredients/Q81"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q72487301"
+  to = "/ingredients/lemon-extract"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q96051143"
+  to = "/ingredients/Q7533"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q98107793"
+  to = "/ingredients/Q3127593"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q100557336"
+  to = "/ingredients/Q5678503"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q101402111"
+  to = "/ingredients/Q93189"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q106768800"
+  to = "/ingredients/Q170486"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q106928594"
+  to = "/ingredients/Q34172"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q110021851"
+  to = "/ingredients/Q1937700"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q111072884"
+  to = "/ingredients/Q141597197"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q115456597"
+  to = "/ingredients/Q13042834"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q117482961"
+  to = "/ingredients/Q2370943"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q119086718"
+  to = "/ingredients/Q3733836"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q121544098"
+  to = "/ingredients/Q103829622"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q126075642"
+  to = "/ingredients/Q7360490"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q126288126"
+  to = "/ingredients/Q3215980"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q129915258"
+  to = "/ingredients/Q2746643"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q131417598"
+  to = "/ingredients/Q3143131"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/ingredients/Q135021431"
+  to = "/ingredients/Q16587531"
+  status = 301
+  force = true

@@ -1,17 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { siteConfig } from '@/lib/site-config';
-import { submitSlugsToIndexNow } from '@/lib/indexnow';
+import { submitToIndexNow } from '@/lib/indexnow';
 
-/**
- * POST /api/indexnow — webhook for MCP write tools to notify IndexNow
- * after recipe publish/update.
- *
- * Body: { slugs: string[] }
- * Auth: Bearer token matching INDEXNOW_SUBMIT_KEY env var.
- *
- * Fire-and-forget from the caller's perspective — returns 202 immediately
- * after validating the request, then submits asynchronously.
- */
 export async function POST(request: NextRequest) {
   const { submitKey } = siteConfig.indexNow;
 
@@ -27,22 +17,38 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  let body: { slugs?: string[] };
+  let body: Record<string, unknown>;
   try {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
   }
 
-  const slugs = body.slugs;
-  if (!Array.isArray(slugs) || slugs.length === 0) {
-    return NextResponse.json({ error: 'slugs must be a non-empty array' }, { status: 400 });
+  const urls = body.urls;
+  if (!Array.isArray(urls) || urls.length === 0) {
+    return NextResponse.json({ error: 'urls must be a non-empty array' }, { status: 400 });
   }
 
-  // Fire submission asynchronously — don't block the response
-  submitSlugsToIndexNow(slugs).catch((err) => {
+  const siteOrigin = new URL(siteConfig.url).origin;
+
+  for (const entry of urls) {
+    if (typeof entry !== 'string') {
+      return NextResponse.json({ error: 'each url must be a string' }, { status: 400 });
+    }
+    let parsed: URL;
+    try {
+      parsed = new URL(entry);
+    } catch {
+      return NextResponse.json({ error: `invalid url: ${entry}` }, { status: 400 });
+    }
+    if (parsed.origin !== siteOrigin || parsed.protocol !== 'https:') {
+      return NextResponse.json({ error: `url not on this site: ${entry}` }, { status: 400 });
+    }
+  }
+
+  submitToIndexNow(urls as string[]).catch((err) => {
     console.error('[api/indexnow] Background submission failed:', err);
   });
 
-  return NextResponse.json({ accepted: slugs.length }, { status: 202 });
+  return NextResponse.json({ accepted: urls.length }, { status: 202 });
 }

@@ -1,25 +1,16 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { getRecipe, getSeoMetadata } from '@/lib/mcp-client';
-import { resolveTitle } from '@/lib/title';
+import { getContent, getJsonLd, McpNotFoundError } from '@/lib/mcp-client';
+import { metaDescription, pageTitle, pagePath, recordUrlFor, robotsFor } from '@/lib/record-page';
+import type { ImagesJsonb } from '@/types/recipe';
 import { getImageEntry, resolveImageUrl } from '@/lib/image-url';
 import HeroPlaceholder from '@/components/HeroPlaceholder';
-import IngredientList from '@/components/IngredientList';
 import StepList from '@/components/StepList';
 import SignalZone from '@/components/SignalZone';
+import JsonLd from '@/components/JsonLd';
+import McpError from '@/components/McpError';
 
-/**
- * Recipe detail page — /recipes/[slug]
- *
- * Two MCP calls on page load: get_recipe(slug) and get_seo_metadata(slug).
- * Three zones rendered in order: primary, structured data, signal.
- *
- * JSON-LD is injected verbatim from get_seo_metadata. The frontend does
- * not modify the blob — the MCP server owns the JSON-LD shape.
- *
- * Static generation requires the MCP server at build time (2FI-100).
- */
 export const dynamic = 'force-dynamic';
 
 interface PageProps {
@@ -30,14 +21,16 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { slug } = await params;
 
   try {
-    const recipe = await getRecipe(slug);
-    const title = resolveTitle(recipe, slug);
+    const { record, siteDefaults } = await getContent({ url: recordUrlFor('/recipes/' + slug) });
+    const title = pageTitle(record);
+    const description = metaDescription(record);
+    const robots = robotsFor(record, siteDefaults);
 
     return {
       title,
-      // Omit description entirely when headnote is null (null field rule)
-      ...(recipe.headnote ? { description: recipe.headnote } : {}),
-      alternates: { canonical: `/recipes/${slug}` },
+      description: description ?? null,
+      alternates: { canonical: record.canonical as string },
+      ...(robots ? { robots } : {}),
     };
   } catch {
     return {};
@@ -46,47 +39,51 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function RecipePage({ params }: PageProps) {
   const { slug } = await params;
+  const url = recordUrlFor('/recipes/' + slug);
 
-  let recipe;
-  let seoData;
+  let record: Record<string, unknown>;
+  let siteDefaults: Record<string, unknown>;
+  let references: Record<string, unknown>;
+  let jsonLd: Record<string, unknown>;
 
   try {
-    [recipe, seoData] = await Promise.all([
-      getRecipe(slug),
-      getSeoMetadata(slug),
-    ]);
-  } catch {
-    notFound();
+    const content = await getContent({ url });
+    record = content.record;
+    siteDefaults = content.siteDefaults;
+    references = content.references;
+    jsonLd = await getJsonLd({ url });
+  } catch (err) {
+    if (err instanceof McpNotFoundError) notFound();
+    return <McpError error={err instanceof Error ? err.message : 'Unknown error'} />;
   }
 
-  const title = resolveTitle(recipe, slug);
+  const title = pageTitle(record) ?? '';
+  const components = (record.components ?? []) as { id?: string; text?: string; item?: string; qualifiers?: string[] }[];
+  const procedure = (record.procedure ?? []) as { steps: { text: string }[] }[];
+  const steps = procedure.flatMap((group) => group.steps ?? []);
 
-  // Hero image: prefer recipes.images.hero (2FI-215), fall back to legacy meta.ogImage.
-  const heroEntry = getImageEntry(recipe.images, 'hero');
-  const heroSrc = heroEntry ? resolveImageUrl(heroEntry.storage_path) : (recipe.meta?.ogImage ?? null);
+  const heroEntry = getImageEntry(record.images as ImagesJsonb | null, 'hero');
+  const heroSrc = heroEntry ? resolveImageUrl(heroEntry.storage_path) : null;
   const heroAlt = heroEntry?.alt ?? null;
 
-  const totalIngredients = recipe.ingredients.length;
-  const resolvedIngredients = recipe.ingredients.filter((i) => i.entity !== null).length;
+  const narrative = record.narrative as { body?: string } | undefined;
+  const enrichment = record.enrichment as Record<string, unknown> | null;
+
+  const totalIngredients = components.length;
+  const resolvedIngredients = components.filter((c) => {
+    if (!c.item) return false;
+    const ref = references[c.item] as { url?: string } | undefined;
+    return ref !== undefined;
+  }).length;
 
   return (
     <>
-      {/* JSON-LD — injected verbatim, never modified */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(seoData) }}
-      />
+      <JsonLd data={jsonLd} />
 
-      {/* Breadcrumb */}
       <nav aria-label="Breadcrumb" className="mb-6 text-sm text-ink-muted">
         <ol className="flex items-center gap-1.5">
           <li>
-            <Link
-              href="/"
-              className="link-secondary"
-            >
-              Recipes
-            </Link>
+            <Link href="/" className="link-secondary">Recipes</Link>
           </li>
           <li aria-hidden="true">/</li>
           <li aria-current="page">{title}</li>
@@ -94,27 +91,86 @@ export default async function RecipePage({ params }: PageProps) {
       </nav>
 
       <article>
-        {/* ── Primary zone ─────────────────────────────────────── */}
         <HeroPlaceholder title={title} imageSrc={heroSrc} imageAlt={heroAlt} />
 
-        {recipe.headnote && (
+        {narrative?.body && (
           <p className="mt-6 text-ink-secondary leading-relaxed">
-            {recipe.headnote}
+            {narrative.body}
           </p>
         )}
 
-        {/* ── Structured data zone ─────────────────────────────── */}
         <div className="mt-8">
-          <IngredientList ingredients={recipe.ingredients} />
-          <StepList steps={recipe.steps} />
+          <section aria-labelledby="ingredients-heading">
+            <h2 id="ingredients-heading" className="text-lg font-semibold tracking-tight">Ingredients</h2>
+            <ul role="list" className="mt-3 pl-6">
+              {components.map((comp, i) => {
+                const ref = comp.item ? references[comp.item] as { type?: string; name?: string; url?: string; wikidataId?: string; facets?: Record<string, unknown> } | undefined : undefined;
+                const panelId = 'ingredient-panel-' + (comp.id ?? i);
+
+                if (!ref) {
+                  return (
+                    <li key={comp.id ?? i} className="relative py-1 text-ink">
+                      <span
+                        className="absolute -left-5 top-[0.55rem] inline-block h-[7px] w-[7px] rounded-full border border-ink-muted"
+                        aria-hidden="true"
+                      />
+                      <span>{comp.text}</span>
+                    </li>
+                  );
+                }
+
+                const categoryTerms = ref.facets
+                  ? Object.values(ref.facets).flat().filter((t: unknown) => {
+                      const term = t as { name?: string };
+                      return typeof term.name === 'string';
+                    }) as { '@id'?: string; name?: string; url?: string }[]
+                  : [];
+
+                return (
+                  <li key={comp.id ?? i} className="relative py-1 text-ink">
+                    <span
+                      className="absolute -left-5 top-[0.55rem] inline-block h-[7px] w-[7px] rounded-full bg-ink-muted"
+                      aria-hidden="true"
+                    />
+                    <details>
+                      <summary
+                        className="cursor-default list-none [&::-webkit-details-marker]:hidden"
+                        aria-controls={panelId}
+                      >
+                        {comp.text}
+                      </summary>
+                      <div
+                        id={panelId}
+                        role="region"
+                        aria-label={'Details for ' + (ref.name ?? comp.text)}
+                        className="mt-1 rounded border border-border bg-canvas-raised px-3 py-2 text-sm text-ink-secondary"
+                      >
+                        <span className="font-medium">{ref.name}</span>
+                        {categoryTerms.map((term) => (
+                          <span key={term['@id']} className="ml-2 text-xs">{term.name}</span>
+                        ))}
+                        {ref.wikidataId && (
+                          <span className="ml-2 text-xs text-ink-muted">{ref.wikidataId}</span>
+                        )}
+                        {ref.url && (
+                          <Link href={pagePath(ref.url)} className="ml-2 text-xs link-secondary">View ingredient</Link>
+                        )}
+                      </div>
+                    </details>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+
+          <StepList steps={steps} />
         </div>
 
-        {/* ── Signal zone ──────────────────────────────────────── */}
         <SignalZone
           resolved={resolvedIngredients}
           total={totalIngredients}
           entityLabel="ingredients"
-          enrichment={recipe.enrichment}
+          enrichment={enrichment as import('@/types/enrichment').ContentEnrichment | null}
         />
       </article>
     </>

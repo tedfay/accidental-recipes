@@ -1,69 +1,39 @@
 import type { MetadataRoute } from 'next';
 import { searchContent } from '@/lib/mcp-client';
+import { robotsFor } from '@/lib/record-page';
 import { siteConfig } from '@/lib/site-config';
 
-/**
- * Dynamic sitemap — queries MCP for all published content.
- *
- * Uses lastmod as the sole meaningful signal (Google ignores changeFrequency
- * and priority entirely). Portable: uses siteConfig.url for the base,
- * MCP client for data. To adapt for another Biga site, only siteConfig
- * needs to change.
- */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = siteConfig.url;
 
-  const rawRecipes = await searchContent(undefined, undefined, undefined, 200).catch((err) => {
+  const results = await searchContent({ type: 'Recipe', limit: 200 }).catch((err) => {
     console.error('[sitemap] MCP searchContent failed:', err);
-    return [];
+    return [] as { record: Record<string, unknown>; siteDefaults: Record<string, unknown> }[];
   });
 
-  const recipes = normalize(rawRecipes);
+  let latestDate: string | null = null;
+  const recipeEntries: MetadataRoute.Sitemap = [];
 
-  // Derive lastModified for static pages from the most recent recipe timestamp
-  const latestRecipeDate = recipes.reduce<string | null>((latest, r) => {
-    const ts = (r.updated_at as string) ?? (r.created_at as string) ?? null;
-    if (!ts) return latest;
-    return !latest || ts > latest ? ts : latest;
-  }, null);
+  for (const { record, siteDefaults } of results) {
+    const robots = robotsFor(record, siteDefaults);
+    if (robots) continue;
 
-  const entries: MetadataRoute.Sitemap = [
-    {
-      url: base,
-      ...(latestRecipeDate ? { lastModified: new Date(latestRecipeDate) } : {}),
-    },
-    {
-      url: `${base}/ingredients`,
-      ...(latestRecipeDate ? { lastModified: new Date(latestRecipeDate) } : {}),
-    },
+    const url = record.url as string | undefined;
+    const canonical = record.canonical as string | undefined;
+    if (!url || !canonical || canonical !== url) continue;
+
+    const ts = (record.dateModified as string) ?? (record.datePublished as string) ?? null;
+    if (ts && (!latestDate || ts > latestDate)) latestDate = ts;
+
+    recipeEntries.push({
+      url,
+      ...(ts ? { lastModified: new Date(ts) } : {}),
+    });
+  }
+
+  return [
+    { url: base, ...(latestDate ? { lastModified: new Date(latestDate) } : {}) },
+    { url: `${base}/ingredients`, ...(latestDate ? { lastModified: new Date(latestDate) } : {}) },
+    ...recipeEntries,
   ];
-
-  for (const r of recipes) {
-    if (r.slug) {
-      const ts = (r.updated_at as string) ?? (r.created_at as string) ?? null;
-      entries.push({
-        url: `${base}/recipes/${r.slug}`,
-        ...(ts ? { lastModified: new Date(ts) } : {}),
-      });
-    }
-  }
-
-  // Individual /ingredients/[wikidataId] pages are noindex (thin, Q-number
-  // URLs) — omitted here so the sitemap lists only indexable canonicals.
-  // Re-add, gated on a content-quality bar, when 2FI-130 lands slugs.
-
-  return entries;
-}
-
-/** Coerce MCP response to an array — handles string, array, or wrapper object. */
-function normalize(raw: unknown): Record<string, unknown>[] {
-  if (typeof raw === 'string') {
-    try { raw = JSON.parse(raw); } catch { return []; }
-  }
-  if (Array.isArray(raw)) return raw;
-  if (raw && typeof raw === 'object') {
-    const first = Object.values(raw).find(Array.isArray);
-    if (first) return first;
-  }
-  return [];
 }
