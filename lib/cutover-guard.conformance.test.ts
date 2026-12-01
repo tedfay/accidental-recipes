@@ -11,8 +11,9 @@
  *     block from its first line through 7,413 bytes hashes to the value on 2FI-789 (the
  *     comment there says 7,401: that is its length in characters; four box-drawing
  *     characters, an ellipsis and an arrow take 3 bytes each in UTF-8); it
- *     comes after the maintenance rules and after the Blogger redirects; no rule's `from`
- *     is /ingredients/Q6598.
+ *     comes after the Blogger redirects; no rule's `from` is /ingredients/Q6598. Since PR #23
+ *     (the window, 2026-12-01) the maintenance rules are gone; this file checked that the block
+ *     came after them while they were live (corrected 2026-12-01 by Claude chat).
  * Each scan has a control that it finds what it is meant to find.
  */
 import { createHash } from 'node:crypto';
@@ -85,13 +86,12 @@ describe('decision 221: the ingredient redirect block in netlify.toml', () => {
     expect(block.toString('utf8').match(/^\[\[redirects\]\]$/gm)?.length).toBe(66);
   });
 
-  it('after the maintenance rules and after the Blogger redirects', () => {
-    const maintenance = toml.indexOf('ar_maintenance_bypass');
+  it('after the Blogger redirects; the maintenance rules are gone (PR #23)', () => {
     const blogger = toml.indexOf('from = "/2022/11/sourdough-turnovers-cherry-or-anything.html"');
-    expect(maintenance).toBeGreaterThanOrEqual(0);
     expect(blogger).toBeGreaterThanOrEqual(0);
-    expect(maintenance).toBeLessThan(start);
     expect(blogger).toBeLessThan(start);
+    expect(toml).not.toContain('ar_maintenance_bypass');
+    expect(toml).not.toContain('maintenance.html');
   });
 
   it('/ingredients/Q6598 is not redirected (it stays a live page)', () => {

@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getContent, getJsonLd, McpNotFoundError } from '@/lib/mcp-client';
 import { metaDescription, pageTitle, pagePath, recordUrlFor, robotsFor } from '@/lib/record-page';
+import type { ReactNode } from 'react';
 import type { ImagesJsonb } from '@/types/recipe';
 import { getImageEntry, resolveImageUrl } from '@/lib/image-url';
 import HeroPlaceholder from '@/components/HeroPlaceholder';
@@ -92,6 +93,30 @@ export default async function RecipePage({ params }: PageProps) {
 
       <article>
         <HeroPlaceholder title={title} imageSrc={heroSrc} imageAlt={heroAlt} />
+
+        {(() => {
+          const credits = record.credits as { role?: string; who?: string }[] | undefined;
+          const authors: ReactNode[] = [];
+          if (credits) {
+            for (const credit of credits) {
+              if (credit.role !== 'author' || !credit.who) continue;
+              const ref = references[credit.who] as { name?: string; url?: string } | undefined;
+              if (!ref?.name) continue;
+              const authorPath = ref.url ? pagePath(ref.url) : null;
+              authors.push(
+                authorPath
+                  ? <Link key={credit.who} href={authorPath} className="link-secondary">{ref.name}</Link>
+                  : <span key={credit.who}>{ref.name}</span>
+              );
+            }
+          }
+          if (authors.length === 0) return null;
+          return (
+            <p className="mt-4 text-ink-secondary">
+              By {authors.length === 2 ? <>{authors[0]} and {authors[1]}</> : authors[0]}
+            </p>
+          );
+        })()}
 
         {narrative?.body && (
           <p className="mt-6 text-ink-secondary leading-relaxed">
