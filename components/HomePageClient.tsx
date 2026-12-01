@@ -3,6 +3,7 @@
 import { useState, useCallback, useRef, useEffect, lazy, Suspense } from 'react';
 import type { SearchResult } from '@/types/recipe';
 import type { IngredientSummary } from '@/types/ingredient';
+import { pagePath } from '@/lib/record-page';
 import SearchInput from './SearchInput';
 import RecipeGrid from './RecipeGrid';
 
@@ -37,6 +38,18 @@ function clearSession() {
   sessionStorage.removeItem(SESSION_KEY);
 }
 
+function mapResult(item: { record: Record<string, unknown> }): SearchResult {
+  const r = item.record;
+  const url = r.url as string | undefined;
+  const narrative = r.narrative as Record<string, unknown> | undefined;
+  return {
+    path: url ? pagePath(url) : '/',
+    name: (r.name as string) ?? '',
+    headnote: (narrative?.body as string) ?? null,
+    ingredientCount: Array.isArray(r.components) ? r.components.length : 0,
+  };
+}
+
 interface HomePageClientProps {
   initialRecipes: SearchResult[];
   ingredients: IngredientSummary[];
@@ -56,15 +69,14 @@ export default function HomePageClient({
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const restoredRef = useRef(false);
 
-  // Unified fetch — calls search_content with both query and ingredient filters
   const fetchResults = useCallback(async (query: string, ids: Set<string>) => {
     setLoading(true);
     setError(null);
     try {
-      const args: Record<string, unknown> = { limit: 56 };
+      const args: Record<string, unknown> = { type: 'Recipe', limit: 200 };
       const trimmed = query.trim();
       if (trimmed.length > 0) args.query = trimmed;
-      if (ids.size > 0) args.include_ids = [...ids];
+      if (ids.size > 0) args.linksTo = [...ids];
 
       const res = await fetch('/api/mcp', {
         method: 'POST',
@@ -73,8 +85,8 @@ export default function HomePageClient({
       });
       if (res.ok) {
         const raw = await res.json();
-        const normalized = Array.isArray(raw) ? raw : (raw?.recipes ?? []);
-        setRecipes(normalized as SearchResult[]);
+        const results = Array.isArray(raw) ? raw : (raw?.results ?? []);
+        setRecipes(results.map(mapResult));
       }
     } catch {
       setRecipes([]);
@@ -84,7 +96,6 @@ export default function HomePageClient({
     }
   }, []);
 
-  // Restore session state on mount
   useEffect(() => {
     if (restoredRef.current) return;
     restoredRef.current = true;
@@ -111,13 +122,13 @@ export default function HomePageClient({
   );
 
   const handleIngredientToggle = useCallback(
-    (wikidataId: string) => {
+    (id: string) => {
       setSelectedIngredients((prev) => {
         const next = new Set(prev);
-        if (next.has(wikidataId)) {
-          next.delete(wikidataId);
+        if (next.has(id)) {
+          next.delete(id);
         } else {
-          next.add(wikidataId);
+          next.add(id);
         }
 
         if (next.size === 0) {
@@ -166,7 +177,6 @@ export default function HomePageClient({
       )}
 
       <div className="flex gap-6">
-        {/* Filter panel: lazy-loaded — starts collapsed on desktop (2FI-166) */}
         <Suspense fallback={null}>
           <IngredientFilterPanel
             ingredients={ingredients}
@@ -176,7 +186,6 @@ export default function HomePageClient({
           />
         </Suspense>
 
-        {/* Recipe grid */}
         <div
           className={`min-w-0 flex-1 transition-opacity duration-150 ${loading ? 'opacity-60' : ''}`}
         >

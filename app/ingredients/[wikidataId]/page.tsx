@@ -1,17 +1,11 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { getIngredient } from '@/lib/mcp-client';
-import type { IngredientEntity } from '@/types/ingredient';
+import { getContent, getJsonLd, searchContent, McpNotFoundError } from '@/lib/mcp-client';
+import { metaDescription, pageTitle, pagePath, recordUrlFor, robotsFor } from '@/lib/record-page';
+import JsonLd from '@/components/JsonLd';
+import McpError from '@/components/McpError';
 
-/**
- * Dynamic route: no generateStaticParams yet.
- *
- * Static generation requires the MCP server to be reachable at build time.
- * The local dev transport (stdio via API route) only works when the dev
- * server is running. Once production transport is resolved (2FI-100),
- * re-enable generateStaticParams using list_ingredients.
- */
 export const dynamic = 'force-dynamic';
 
 interface PageProps {
@@ -19,20 +13,19 @@ interface PageProps {
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  try {
-    const { wikidataId } = await params;
-    const ingredient = await getIngredient(wikidataId);
-    if (!ingredient?.name) return {};
+  const { wikidataId } = await params;
 
-    const displayName = formatDisplayName(ingredient);
+  try {
+    const { record, siteDefaults } = await getContent({ url: recordUrlFor('/ingredients/' + wikidataId) });
+    const title = pageTitle(record);
+    const description = metaDescription(record);
+    const robots = robotsFor(record, siteDefaults);
+
     return {
-      title: displayName,
-      description: `${displayName} — entity page with linked recipes and Wikidata context.`,
-      alternates: { canonical: `/ingredients/${wikidataId}` },
-      // Q-number URLs carry no keyword signal and the pages are thin —
-      // keep them live and crawlable for in-site navigation, but out of
-      // the index. Revisit with readable slugs + richer content (2FI-130).
-      robots: { index: false, follow: true },
+      title,
+      description: description ?? null,
+      alternates: { canonical: record.canonical as string },
+      ...(robots ? { robots } : {}),
     };
   } catch {
     return {};
@@ -41,89 +34,104 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function IngredientPage({ params }: PageProps) {
   const { wikidataId } = await params;
+  const url = recordUrlFor('/ingredients/' + wikidataId);
 
-  let ingredient: Awaited<ReturnType<typeof getIngredient>> | null = null;
+  let record: Record<string, unknown>;
+  let siteDefaults: Record<string, unknown>;
+  let references: Record<string, unknown>;
+  let jsonLd: Record<string, unknown>;
+  let recipes: { record: Record<string, unknown>; siteDefaults: Record<string, unknown> }[];
+
   try {
-    ingredient = await getIngredient(wikidataId);
-  } catch {
-    notFound();
+    const content = await getContent({ url });
+    record = content.record;
+    siteDefaults = content.siteDefaults;
+    references = content.references;
+    jsonLd = await getJsonLd({ url });
+    recipes = await searchContent({ type: 'Recipe', linksTo: [record.id as string], limit: 200 });
+  } catch (err) {
+    if (err instanceof McpNotFoundError) notFound();
+    return <McpError error={err instanceof Error ? err.message : 'Unknown error'} />;
   }
 
-  if (!ingredient?.name) {
-    notFound();
-  }
+  const name = (record.name as string) ?? '';
+  const wikidataIdValue = record.wikidataId as string | undefined;
+  const sameAs = record.sameAs as string[] | undefined;
+  const alternateNames = (record.alternateName as string[] | undefined) ?? [];
+  const hasAlternateNames = alternateNames.length > 0;
 
-  const hasAlternateNames = ingredient.alternate_names.length > 0;
-  const showCategory =
-    ingredient.category && ingredient.category !== 'other';
+  const categoryTerms = Object.values(references).flatMap((ref: unknown) => {
+    const r = ref as { type?: string; name?: string; url?: string };
+    if (r.type === 'Term' && r.name && r.url) return [r];
+    return [];
+  });
+
+  const wikipediaUrl = sameAs?.find((u) => u.includes('wikipedia.org')) ?? null;
 
   return (
     <>
-      {/* ── Breadcrumb ─────────────────────────────────────────── */}
+      <JsonLd data={jsonLd} />
+
       <nav aria-label="Breadcrumb" className="mb-6 text-sm text-ink-muted">
         <ol className="flex items-center gap-1.5">
           <li>
-            <Link href="/" className="link-secondary">
-              Home
-            </Link>
+            <Link href="/" className="link-secondary">Home</Link>
           </li>
           <li aria-hidden="true">/</li>
           <li>
-            <Link href="/ingredients" className="link-secondary">
-              Ingredients
-            </Link>
+            <Link href="/ingredients" className="link-secondary">Ingredients</Link>
           </li>
           <li aria-hidden="true">/</li>
-          <li aria-current="page">{ingredient.name}</li>
+          <li aria-current="page">{name}</li>
         </ol>
       </nav>
 
       <article>
-        {/* ── Header: name + identity ──────────────────────────── */}
         <header>
           <h1 className="text-3xl font-semibold tracking-tight">
-            {ingredient.name}
+            {name}
             {hasAlternateNames && (
-              <span className="text-ink-muted">
-                {' '}
-                / {ingredient.alternate_names.join(' / ')}
-              </span>
+              <span className="text-ink-muted"> / {alternateNames.join(' / ')}</span>
             )}
           </h1>
 
           <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm text-ink-secondary">
-            <div className="flex gap-1.5">
-              <dt className="font-medium">Wikidata</dt>
-              <dd>
-                <a
-                  href={`https://www.wikidata.org/wiki/${ingredient.wikidata_id}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="link-secondary"
-                >
-                  {ingredient.wikidata_id}
-                </a>
-              </dd>
-            </div>
-
-            {showCategory && (
+            {wikidataIdValue && (
               <div className="flex gap-1.5">
-                <dt className="font-medium">Category</dt>
-                <dd>{ingredient.category}</dd>
-              </div>
-            )}
-
-            {ingredient.wikipedia_url && (
-              <div className="flex gap-1.5">
-                <dt className="font-medium">Wikipedia</dt>
+                <dt className="font-medium">Wikidata</dt>
                 <dd>
                   <a
-                    href={ingredient.wikipedia_url}
+                    href={`https://www.wikidata.org/wiki/${wikidataIdValue}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="link-secondary"
                   >
-                    {ingredient.name} on Wikipedia
+                    {wikidataIdValue}
+                  </a>
+                </dd>
+              </div>
+            )}
+
+            {categoryTerms.map((term) => (
+              <div key={term.url} className="flex gap-1.5">
+                <dt className="font-medium">Category</dt>
+                <dd>
+                  <Link href={pagePath(term.url!)} className="link-secondary">{term.name}</Link>
+                </dd>
+              </div>
+            ))}
+
+            {wikipediaUrl && (
+              <div className="flex gap-1.5">
+                <dt className="font-medium">Wikipedia</dt>
+                <dd>
+                  <a
+                    href={wikipediaUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="link-secondary"
+                  >
+                    {name} on Wikipedia
                   </a>
                 </dd>
               </div>
@@ -131,41 +139,38 @@ export default async function IngredientPage({ params }: PageProps) {
           </dl>
         </header>
 
-        {/* ── Linked recipes ───────────────────────────────────── */}
         <section className="mt-8" aria-labelledby="recipes-heading">
-          <h2
-            id="recipes-heading"
-            className="text-lg font-semibold tracking-tight"
-          >
-            Recipes using {ingredient.name}
+          <h2 id="recipes-heading" className="text-lg font-semibold tracking-tight">
+            Recipes using {name}
           </h2>
 
-          {ingredient.recipes.length === 0 ? (
-            <p className="mt-2 text-sm text-ink-muted">
-              No published recipes use this ingredient yet.
-            </p>
+          {recipes.length === 0 ? (
+            <p className="mt-2 text-sm text-ink-muted">No published recipes use this ingredient yet.</p>
           ) : (
             <ul className="mt-3 space-y-1.5" role="list">
-              {ingredient.recipes.map((recipe) => (
-                <li key={recipe.slug}>
-                  <Link
-                    href={`/recipes/${recipe.slug}`}
-                    className="link-content"
-                  >
-                    {recipe.title}
-                  </Link>
-                </li>
-              ))}
+              {recipes.map(({ record: recipeRecord }) => {
+                const recipeUrl = recipeRecord.url as string | undefined;
+                const recipePath = recipeUrl ? pagePath(recipeUrl) : null;
+                const recipeName = (recipeRecord.name as string) ?? '';
+
+                return (
+                  <li key={recipeRecord.id as string}>
+                    {recipePath ? (
+                      <Link href={recipePath} className="link-content">{recipeName}</Link>
+                    ) : (
+                      <span>{recipeName}</span>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
 
           <p className="mt-4 text-xs text-ink-muted">
-            {ingredient.recipes.length}{' '}
-            {ingredient.recipes.length === 1 ? 'recipe' : 'recipes'}
+            {recipes.length} {recipes.length === 1 ? 'recipe' : 'recipes'}
           </p>
         </section>
 
-        {/* ── Entity data (progressive disclosure, collapsed by default) */}
         <section className="mt-8">
           <details>
             <summary
@@ -182,38 +187,40 @@ export default async function IngredientPage({ params }: PageProps) {
               className="mt-3 rounded-md border border-border bg-canvas-raised px-4 py-4 text-sm"
             >
               <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
-                <dt className="font-medium text-ink-secondary">
-                  Canonical name
-                </dt>
-                <dd>{ingredient.name}</dd>
+                <dt className="font-medium text-ink-secondary">Canonical name</dt>
+                <dd>{name}</dd>
 
                 {hasAlternateNames && (
                   <>
-                    <dt className="font-medium text-ink-secondary">
-                      Alternate names
-                    </dt>
-                    <dd>{ingredient.alternate_names.join(', ')}</dd>
+                    <dt className="font-medium text-ink-secondary">Alternate names</dt>
+                    <dd>{alternateNames.join(', ')}</dd>
                   </>
                 )}
 
-                <dt className="font-medium text-ink-secondary">
-                  Wikidata ID
-                </dt>
-                <dd>
-                  <a
-                    href={`https://www.wikidata.org/wiki/${ingredient.wikidata_id}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="link-secondary"
-                  >
-                    {ingredient.wikidata_id}
-                  </a>
-                </dd>
+                {wikidataIdValue && (
+                  <>
+                    <dt className="font-medium text-ink-secondary">Wikidata ID</dt>
+                    <dd>
+                      <a
+                        href={`https://www.wikidata.org/wiki/${wikidataIdValue}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="link-secondary"
+                      >
+                        {wikidataIdValue}
+                      </a>
+                    </dd>
+                  </>
+                )}
 
-                <dt className="font-medium text-ink-secondary">
-                  Category
-                </dt>
-                <dd>{ingredient.category}</dd>
+                {categoryTerms.map((term) => (
+                  <span key={term.url}>
+                    <dt className="font-medium text-ink-secondary">Category</dt>
+                    <dd>
+                      <Link href={pagePath(term.url!)} className="link-secondary">{term.name}</Link>
+                    </dd>
+                  </span>
+                ))}
               </dl>
             </div>
           </details>
@@ -221,15 +228,4 @@ export default async function IngredientPage({ params }: PageProps) {
       </article>
     </>
   );
-}
-
-/**
- * Format display name with regional variants.
- * Shows "name / alternate1 / alternate2" when alternates exist.
- */
-function formatDisplayName(ingredient: IngredientEntity): string {
-  if (ingredient.alternate_names.length === 0) {
-    return ingredient.name;
-  }
-  return `${ingredient.name} / ${ingredient.alternate_names.join(' / ')}`;
 }

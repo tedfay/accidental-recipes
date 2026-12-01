@@ -29,7 +29,7 @@ export default function RecipeGrid({ recipes, resultCount }: RecipeGridProps) {
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {recipes.map((recipe) => (
-            <RecipeCard key={recipe.slug} recipe={recipe} />
+            <RecipeCard key={recipe.path} recipe={recipe} />
           ))}
         </div>
       )}
