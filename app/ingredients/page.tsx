@@ -15,18 +15,31 @@ export const metadata: Metadata = {
 
 export default async function IngredientsPage() {
   let ingredients: IngredientSummary[] = [];
+  // Category name -> path of its Term page, from the url in references (decisions 228, 252).
+  // null when the Term summary has no url: the heading stays plain (decision 220).
+  const categoryPaths = new Map<string, string | null>();
 
   try {
     const results = await searchContent({ type: 'Entity', limit: 200 });
     ingredients = results.map((item) => {
       const r = item.record;
       const url = r.url as string | undefined;
-      const refs = item.references as Record<string, { type?: string; name?: string }>;
+      const refs = item.references as Record<string, { type?: string; name?: string; url?: string }>;
       const facets = r.facets as Record<string, string[]> | undefined;
       const catIris = facets?.ingredientCategory ?? [];
-      const categoryNames = catIris
-        .map((iri: string) => refs[iri]?.name)
-        .filter((n): n is string => typeof n === 'string');
+      const categoryRefs = catIris
+        .map((iri: string) => refs[iri])
+        .filter((ref): ref is { type?: string; name: string; url?: string } =>
+          typeof ref?.name === 'string');
+      const categoryNames = categoryRefs.map((ref) => ref.name);
+
+      const firstCategory = categoryRefs[0];
+      if (firstCategory && !categoryPaths.get(firstCategory.name)) {
+        categoryPaths.set(
+          firstCategory.name,
+          typeof firstCategory.url === 'string' ? pagePath(firstCategory.url) : null,
+        );
+      }
 
       return {
         id: r.id as string,
@@ -77,7 +90,13 @@ export default async function IngredientsPage() {
             id={`category-${slugify(category)}`}
             className="text-lg font-semibold tracking-tight capitalize"
           >
-            {category}
+            {categoryPaths.get(category) ? (
+              <Link href={categoryPaths.get(category)!} className="link-secondary">
+                {category}
+              </Link>
+            ) : (
+              category
+            )}
           </h2>
           <IngredientGrid ingredients={categorized[category]} />
         </section>
