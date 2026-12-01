@@ -370,6 +370,15 @@ The Term's name and the Entities in it
 (`search_content({ type: 'Entity', linksTo: [id] })`). `noindex, follow` from
 `siteDefaults`; not in the sitemap.
 
+### Author page — `/about/[slug]` (decisions 277, 278)
+A Person record's page. Shows the name (H1), the bio (`narrative.body`, rendered as
+Markdown by `components/MarkdownBody.tsx`, no raw HTML), the `sameAs` links under
+"Other profiles", and the recipes that credit the Person
+(`search_content({ type: 'Recipe', linksTo: [id] })`) under "Recipes by {name}".
+Indexable unless the record says noindex; in the sitemap. Recipe pages link to it
+through a byline taken from the recipe's `references`. No other Person field is
+shown until decided.
+
 ### Identity route — `/id/[uuid]` (decisions 201, 229)
 Reads the record by id with the read key: 303 to its `url`; with no url,
 200 with its JSON-LD as `application/ld+json`; drafts, unknown and malformed
@@ -515,12 +524,13 @@ respects the user's intelligence.
 
 **Sitemap** (`app/sitemap.ts`): MCP-driven, lastmod-only.
 - Uses `searchContent({ type: 'Recipe', limit: 200 })`: each recipe's `url`, plus `/` and `/ingredients`
+- Uses `searchContent({ type: 'Person', limit: 200 })` too: each indexable, self-canonical Person page (decision 277 D)
 - A recipe that is noindex, or whose canonical is not its own url, is left out
 - Ingredient and Term pages are omitted: they are noindex
 - `lastmod` from `dateModified`, else `datePublished`
 - **No `changeFrequency` or `priority`** — Google ignores both entirely
 - Static entries (`/`, `/ingredients`) use the most recent recipe timestamp
-- MCP failures are logged via `console.error` and degrade to static entries only
+- MCP failures are logged via `console.error`; a failed search leaves out only its own records
 
 **robots.txt** (`app/robots.ts`) — dynamic, environment-aware.
 - Uses `siteConfig.url` for the sitemap URL — correct across staging/production
