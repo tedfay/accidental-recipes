@@ -3,6 +3,7 @@
 import { useState, useCallback, useRef, useEffect, lazy, Suspense } from 'react';
 import type { SearchResult } from '@/types/recipe';
 import type { IngredientSummary } from '@/types/ingredient';
+import { pagePath } from '@/lib/record-page';
 import SearchInput from './SearchInput';
 import RecipeGrid from './RecipeGrid';
 
@@ -37,16 +38,12 @@ function clearSession() {
   sessionStorage.removeItem(SESSION_KEY);
 }
 
-function toPath(url: string): string {
-  try { return new URL(url).pathname; } catch { return url; }
-}
-
 function mapResult(item: { record: Record<string, unknown> }): SearchResult {
   const r = item.record;
   const url = r.url as string | undefined;
   const narrative = r.narrative as Record<string, unknown> | undefined;
   return {
-    path: url ? toPath(url) : '/',
+    path: url ? pagePath(url) : '/',
     name: (r.name as string) ?? '',
     headnote: (narrative?.body as string) ?? null,
     ingredientCount: Array.isArray(r.components) ? r.components.length : 0,
@@ -76,7 +73,7 @@ export default function HomePageClient({
     setLoading(true);
     setError(null);
     try {
-      const args: Record<string, unknown> = { type: 'Recipe', limit: 56 };
+      const args: Record<string, unknown> = { type: 'Recipe', limit: 200 };
       const trimmed = query.trim();
       if (trimmed.length > 0) args.query = trimmed;
       if (ids.size > 0) args.linksTo = [...ids];

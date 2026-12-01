@@ -6,6 +6,7 @@ import { metaDescription, pageTitle, pagePath, recordUrlFor, robotsFor } from '@
 import type { ImagesJsonb } from '@/types/recipe';
 import { getImageEntry, resolveImageUrl } from '@/lib/image-url';
 import HeroPlaceholder from '@/components/HeroPlaceholder';
+import StepList from '@/components/StepList';
 import SignalZone from '@/components/SignalZone';
 import JsonLd from '@/components/JsonLd';
 import McpError from '@/components/McpError';
@@ -104,49 +105,65 @@ export default async function RecipePage({ params }: PageProps) {
             <ul role="list" className="mt-3 pl-6">
               {components.map((comp, i) => {
                 const ref = comp.item ? references[comp.item] as { type?: string; name?: string; url?: string; wikidataId?: string; facets?: Record<string, unknown> } | undefined : undefined;
-                const hasLink = ref?.url;
-                const linkPath = hasLink ? pagePath(ref.url!) : undefined;
+                const panelId = 'ingredient-panel-' + (comp.id ?? i);
+
+                if (!ref) {
+                  return (
+                    <li key={comp.id ?? i} className="relative py-1 text-ink">
+                      <span
+                        className="absolute -left-5 top-[0.55rem] inline-block h-[7px] w-[7px] rounded-full border border-ink-muted"
+                        aria-hidden="true"
+                      />
+                      <span>{comp.text}</span>
+                    </li>
+                  );
+                }
+
+                const categoryTerms = ref.facets
+                  ? Object.values(ref.facets).flat().filter((t: unknown) => {
+                      const term = t as { name?: string };
+                      return typeof term.name === 'string';
+                    }) as { '@id'?: string; name?: string; url?: string }[]
+                  : [];
 
                 return (
                   <li key={comp.id ?? i} className="relative py-1 text-ink">
                     <span
-                      className={`absolute -left-5 top-[0.55rem] inline-block h-[7px] w-[7px] rounded-full ${ref ? 'bg-ink-muted' : 'border border-ink-muted'}`}
+                      className="absolute -left-5 top-[0.55rem] inline-block h-[7px] w-[7px] rounded-full bg-ink-muted"
                       aria-hidden="true"
                     />
-                    <span>{comp.text}</span>
-                    {ref && (
-                      <span className="ml-2 text-sm text-ink-muted">
-                        {hasLink ? (
-                          <Link href={linkPath!} className="link-secondary">{ref.name}</Link>
-                        ) : (
-                          <span>{ref.name}</span>
+                    <details>
+                      <summary
+                        className="cursor-default list-none [&::-webkit-details-marker]:hidden"
+                        aria-controls={panelId}
+                      >
+                        {comp.text}
+                      </summary>
+                      <div
+                        id={panelId}
+                        role="region"
+                        aria-label={'Details for ' + (ref.name ?? comp.text)}
+                        className="mt-1 rounded border border-border bg-canvas-raised px-3 py-2 text-sm text-ink-secondary"
+                      >
+                        <span className="font-medium">{ref.name}</span>
+                        {categoryTerms.map((term) => (
+                          <span key={term['@id']} className="ml-2 text-xs">{term.name}</span>
+                        ))}
+                        {ref.wikidataId && (
+                          <span className="ml-2 text-xs text-ink-muted">{ref.wikidataId}</span>
                         )}
-                        {ref.facets && Object.values(ref.facets).flat().map((term: unknown) => {
-                          const t = term as { '@id'?: string; name?: string; url?: string };
-                          return t.url ? (
-                            <span key={t['@id']} className="ml-1 text-xs">
-                              <Link href={pagePath(t.url)} className="link-secondary">{t.name}</Link>
-                            </span>
-                          ) : null;
-                        })}
-                      </span>
-                    )}
+                        {ref.url && (
+                          <Link href={pagePath(ref.url)} className="ml-2 text-xs link-secondary">View ingredient</Link>
+                        )}
+                      </div>
+                    </details>
                   </li>
                 );
               })}
             </ul>
           </section>
 
-          <section aria-labelledby="steps-heading" className="mt-8">
-            <h2 id="steps-heading" className="text-lg font-semibold tracking-tight">Instructions</h2>
-            <ol role="list" className="mt-3 list-decimal space-y-4 pl-6 marker:text-ink-muted marker:font-medium">
-              {steps.map((step, i) => (
-                <li key={i} className="text-ink">
-                  <p>{step.text}</p>
-                </li>
-              ))}
-            </ol>
-          </section>
+          <StepList steps={steps} />
         </div>
 
         <SignalZone

@@ -21,17 +21,18 @@ export default async function IngredientsPage() {
     ingredients = results.map((item) => {
       const r = item.record;
       const url = r.url as string | undefined;
-      const refs = item.references;
-      const categoryTerm = Object.values(refs).find((ref: unknown) => {
-        const t = ref as { type?: string };
-        return t.type === 'Term';
-      }) as { name?: string } | undefined;
+      const refs = item.references as Record<string, { type?: string; name?: string }>;
+      const facets = r.facets as Record<string, string[]> | undefined;
+      const catIris = facets?.ingredientCategory ?? [];
+      const categoryNames = catIris
+        .map((iri: string) => refs[iri]?.name)
+        .filter((n): n is string => typeof n === 'string');
 
       return {
         id: r.id as string,
         name: (r.name as string) ?? '',
         path: url ? pagePath(url) : null,
-        category: (categoryTerm?.name as string) ?? null,
+        category: categoryNames[0] ?? null,
         alternateNames: (r.alternateName as string[] | undefined) ?? [],
       };
     });
