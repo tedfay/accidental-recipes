@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
 import {
   BYPASS_COOKIE,
   FIXED_PATHS,
@@ -10,6 +13,7 @@ import {
   extractLinks,
   extractPage,
   formatDifferences,
+  main,
   markNotFound,
   parseArgs,
   replaceHost,
@@ -152,6 +156,7 @@ describe('markNotFound (decision 247)', () => {
   it('needs the robots values to match exactly', () => {
     expect(markNotFound({ status: 200, robots: tag('noindex, follow'), canonical: [] }, probe).notFoundPage).toBeUndefined();
     expect(markNotFound({ status: 200, robots: [...tag('noindex'), ...tag('noindex')], canonical: [] }, probe).notFoundPage).toBeUndefined();
+    expect(markNotFound({ status: 200, robots: [], canonical: [] }, probe).notFoundPage).toBeUndefined();
   });
 
   it('flags nothing when the probe has no robots value, and never a non-HTML file', () => {
@@ -330,5 +335,28 @@ describe('parseArgs', () => {
     expect(() => parseArgs(['run'])).toThrow(/--out/);
     expect(() => parseArgs(['compare', 'a.json'])).toThrow(/two/);
     expect(() => parseArgs(['run', '--out', 'x', '--nope'])).toThrow(/unknown/);
+  });
+});
+
+describe('main compare (exit codes)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'page-check-'));
+  const write = (name: string, r: RunResult) => {
+    const file = join(dir, name);
+    writeFileSync(file, JSON.stringify(r));
+    return file;
+  };
+  const a = write('a.json', result({ '/': { status: 200 } }));
+  const same = write('same.json', result({ '/': { status: 200 } }));
+  const other = write('other.json', result({ '/': { status: 503 } }));
+
+  it('returns 0 with no differences, 1 with differences, 2 on bad usage', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await main(['compare', a, same])).toBe(0);
+    expect(await main(['compare', a, other])).toBe(1);
+    expect(await main(['compare', a])).toBe(2);
+    expect(log.mock.calls.map((c) => c[0])).toEqual(['DIFFERENCES: 0', '/  status\n  before: 200\n  after:  503\nDIFFERENCES: 1']);
+    log.mockRestore();
+    err.mockRestore();
   });
 });
