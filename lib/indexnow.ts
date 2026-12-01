@@ -45,11 +45,3 @@ export async function submitToIndexNow(urls: string[]): Promise<void> {
   }
 }
 
-/**
- * Build full URLs from recipe slugs and submit to IndexNow.
- */
-export async function submitSlugsToIndexNow(slugs: string[]): Promise<void> {
-  const base = siteConfig.url;
-  const urls = slugs.map((slug) => `${base}/recipes/${slug}`);
-  return submitToIndexNow(urls);
-}

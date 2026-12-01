@@ -31,7 +31,7 @@ interface IngredientFilterPanelProps {
   ingredients: IngredientSummary[];
   frequencyMap: Record<string, number>;
   selectedIngredients: Set<string>;
-  onToggle: (wikidataId: string) => void;
+  onToggle: (id: string) => void;
 }
 
 export default function IngredientFilterPanel({
@@ -45,11 +45,10 @@ export default function IngredientFilterPanel({
   const [filterText, setFilterText] = useState('');
   const activeCount = selectedIngredients.size;
 
-  // Build a name lookup for selected ingredient summary
   const nameMap = useMemo(() => {
     const m = new Map<string, string>();
     for (const ing of ingredients) {
-      if (ing.wikidata_id) m.set(ing.wikidata_id, ing.name);
+      m.set(ing.id, ing.name);
     }
     return m;
   }, [ingredients]);
@@ -59,19 +58,15 @@ export default function IngredientFilterPanel({
     [selectedIngredients, nameMap],
   );
 
-  // Filter, group, and sort — stable order, no reordering on selection
   const { orderedCategories, grouped } = useMemo(() => {
     const lowerFilter = filterText.toLowerCase();
     const g = new Map<string, IngredientSummary[]>();
 
     for (const ing of ingredients) {
-      if (ing.wikidata_id === null) continue;
-      const count = frequencyMap[ing.wikidata_id] ?? 0;
+      const count = frequencyMap[ing.id] ?? 0;
 
-      // Dynamic display: hide zero-frequency items (unless currently selected)
-      if (count === 0 && !selectedIngredients.has(ing.wikidata_id)) continue;
+      if (count === 0 && !selectedIngredients.has(ing.id)) continue;
 
-      // Text filter within panel
       if (lowerFilter && !ing.name.toLowerCase().includes(lowerFilter)) continue;
 
       const cat = ing.category || 'other';
@@ -83,10 +78,9 @@ export default function IngredientFilterPanel({
       }
     }
 
-    // Sort by frequency only — no reordering based on selection state
     for (const list of g.values()) {
       list.sort(
-        (a, b) => (frequencyMap[b.wikidata_id] ?? 0) - (frequencyMap[a.wikidata_id] ?? 0),
+        (a, b) => (frequencyMap[b.id] ?? 0) - (frequencyMap[a.id] ?? 0),
       );
     }
 
@@ -104,7 +98,6 @@ export default function IngredientFilterPanel({
     />
   );
 
-  // Active filter breadcrumb summary
   const filterSummary = activeCount > 0 && (
     <div className="flex flex-wrap items-center gap-1 text-xs text-ink-muted">
       <span className="text-ink-muted">Filtering:</span>
@@ -134,14 +127,14 @@ export default function IngredientFilterPanel({
             )}
             <div className="space-y-0.5">
               {items.map((ing) => {
-                const isSelected = selectedIngredients.has(ing.wikidata_id);
-                const count = frequencyMap[ing.wikidata_id] ?? 0;
+                const isSelected = selectedIngredients.has(ing.id);
+                const count = frequencyMap[ing.id] ?? 0;
                 return (
                   <button
                     key={ing.id}
                     type="button"
                     aria-pressed={isSelected}
-                    onClick={() => onToggle(ing.wikidata_id)}
+                    onClick={() => onToggle(ing.id)}
                     className={`flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current ${
                       isSelected
                         ? 'font-medium text-ink'
@@ -183,7 +176,6 @@ export default function IngredientFilterPanel({
             </span>
           )}
         </button>
-        {/* Active filter summary below the button */}
         {filterSummary && <div className="mt-2">{filterSummary}</div>}
       </div>
 
@@ -196,7 +188,6 @@ export default function IngredientFilterPanel({
             aria-hidden="true"
           />
           <div className="absolute inset-x-0 bottom-0 flex max-h-[75vh] flex-col rounded-t-2xl bg-canvas">
-            {/* Sticky header */}
             <div className="sticky top-0 z-10 flex items-center justify-between rounded-t-2xl border-b border-border-subtle bg-canvas px-4 py-3">
               <h2 className="text-sm font-medium text-ink">
                 Filter by ingredient
@@ -214,7 +205,6 @@ export default function IngredientFilterPanel({
                 Done
               </button>
             </div>
-            {/* Search + scrollable content */}
             <div className="overflow-y-auto px-4 pb-4 pt-3">
               <div className="mb-3">{searchInput}</div>
               {panelContent}
@@ -223,7 +213,7 @@ export default function IngredientFilterPanel({
         </div>
       )}
 
-      {/* Desktop: collapsible sidebar — collapsed by default */}
+      {/* Desktop: collapsible sidebar */}
       <aside className="hidden shrink-0 md:block" aria-label="Ingredient filters">
         {!desktopOpen ? (
           <button
