@@ -15,7 +15,7 @@ this file and replace the other copy with a link.
 locations, and procedures. If you find yourself about to paste a real
 key, stop.
 
-**Last updated:** 2026-10-28 (Mac mini scanned, 2FI-642; MCP host move and OneDrive cleanup, 2FI-659; "Biga content" write-key cloud environment created and verified, 2FI-641)
+**Last updated:** 2026-12-01 (`SUPABASE_SERVICE_ROLE_KEY` retired and the Windows PC's Claude Desktop `biga` entry removed, 2FI-792)
 
 ---
 
@@ -46,7 +46,7 @@ a credential belongs to is half the rotation procedure.
 |---|---|
 | `C:\dev\biga\Biga-MCP\.env` | Deleted 2026-10-23. The folder is a leftover from before the biga-mcp repo split (2FI-193). |
 | `OneDrive\2 Find Marketing\Biga\Biga Technical\.env` | Deleted 2026-10-23 and purged from OneDrive's recycle bin. A secrets file in a synced folder is a copy we don't need. |
-| Claude Desktop config (`claude_desktop_config.json`, Windows) | Still holds a stale `DATABASE_URL`. Local Biga is broken and being retired (2FI-656, 2FI-256, 2FI-257). Delete the `biga` entry; don't update it. |
+| Claude Desktop config (`claude_desktop_config.json`, Windows) | `biga` entry removed 2026-12-01 (2FI-792). It held a `DATABASE_URL` value and the Supabase secret key retired that day; `claude_desktop_config.json.bak`, with an older `DATABASE_URL`, was deleted too. Two lines dated 2026-04-08 in `%APPDATA%\Claude\logs\mcp.log` and `mcp-server-Filesystem.log` hold a `DATABASE_URL` with the password reset on 2026-10-23, so they are dead. Local Biga stays retired (2FI-656); don't add the entry back. |
 | OneDrive `2 Find Marketing/Biga` folder (incl. the `Biga Technical` checkout) | Deleted 2026-10-28 (2FI-659). Its `probe-url-from-pw.mjs` held a Postgres URL with the pre-2026-10-23 password (dead since the 2FI-642 reset). Content lives in `tedfay/biga-docs` and `tedfay/biga-ingest`; the deletion sits in the 2findmarketing account's OneDrive recycle bin for 30 days. |
 | Mac mini | Scanned 2026-10-28, nothing kept (2FI-642). No `.env` files (home, iCloud Drive, synced OneDrive), no Claude Code CLI, no Biga entry in the Claude Desktop config. `biga claude key.txt` (synced from OneDrive `Biga Technical`) deleted and purged; no matching key existed in the Anthropic Console. |
 
@@ -59,7 +59,6 @@ a credential belongs to is half the rotation procedure.
 | Name | What it is | Railway | Netlify | Cloud env | Local frontend | Other |
 |---|---|:-:|:-:|:-:|:-:|---|
 | `DATABASE_URL` | Supabase Postgres Session pooler URL with embedded password | ✓ | — | — | — | Biga Technical while running |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase secret key (`sb_secret_…`) for Storage uploads. The name is historical; it is no longer a JWT. | ✓ | — | — | — | — |
 | `MCP_API_KEY_READ` | Auth for read tools on `/tools/call` | ✓ | ✓ | ✓ (network secret) | ✓ | — |
 | `MCP_API_KEY_WRITE` | Auth for write tools on `/tools/call` and the full `/mcp` endpoint | ✓ | — | — | — | "Biga content" cloud env (network secret, `/tools/call` only); `biga-web` CLI entries (none found on the Mac mini; PC unchecked) |
 | `INDEXNOW_SUBMIT_KEY` | Shared secret: Railway hook → Netlify `/api/indexnow` | ✓ | ✓ | — | — | — |
@@ -87,6 +86,12 @@ a credential belongs to is half the rotation procedure.
 `MCP_SERVER_PATH`, `NETLIFY`, `NODE_ENV`, `PORT`, `ANALYZE` — set by
 platform or local convention. Not credentials.
 
+### Retired (exists nowhere)
+
+| Name | What it was | Retired |
+|---|---|---|
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase secret key (`sb_secret_…`) for Storage uploads by the image tool, which the cutover removed | 2026-12-01 (2FI-792, decision 281): Railway variable removed, the one Supabase secret key deleted, the upload code removed from biga-mcp. Image uploads return with 2FI-768, which brings its own credential if it needs one. |
+
 ---
 
 ## What reads each credential
@@ -96,7 +101,6 @@ The blast radius if a credential leaks depends on what reads it.
 | Credential | Read by | Worst case if leaked |
 |---|---|---|
 | `DATABASE_URL` | biga-mcp `src/db.ts`; Biga Technical scripts | Full read + write to all recipes, ingredients, all tables |
-| `SUPABASE_SERVICE_ROLE_KEY` | biga-mcp `src/storage-client.ts` (via `update_recipe_image`) | Bypasses row-level security; full Supabase REST + Storage admin |
 | `MCP_API_KEY_READ` | `lib/mcp-transport.ts` (frontend) sends; biga-mcp `src/auth.ts` validates | Read all recipes via Railway — but the site is public anyway, so realistically: rate-limit abuse |
 | `MCP_API_KEY_WRITE` | biga-mcp `src/auth.ts` validates; sent by the "Biga content" cloud environment proxy, MCP clients, and manual `curl` | Create, update, publish, modify any recipe |
 | `INDEXNOW_SUBMIT_KEY` | `app/api/indexnow/route.ts` validates; biga-mcp `src/hooks/notify-indexnow.ts` sends | Trigger unwanted IndexNow submissions for our own URLs (low impact) |
@@ -114,7 +118,6 @@ Failures here are quiet. Know the symptoms before you rotate.
 |---|---|
 | `MCP_API_KEY_READ` wrong on Netlify (or Railway changed first) | Recipe and ingredient pages show **"Page not found"**, not an error. Railway deploy logs show nothing. Railway Network Logs show tiny responses (66–172 bytes). Cause: the pages turn any MCP failure into a 404 (`app/recipes/[slug]/page.tsx`). |
 | `DATABASE_URL` wrong on Railway | Same "Page not found" on recipe pages (the MCP server errors, the page catches it). |
-| `SUPABASE_SERVICE_ROLE_KEY` not a live key | `update_recipe_image` fails with `Upload failed: … Invalid Compact JWS`. Nothing else breaks, so it goes unnoticed until someone uploads. |
 | `INDEXNOW_SUBMIT_KEY` mismatched | Publishes still succeed. Railway deploy logs show `[notify-indexnow] 401 from …`. Nothing reaches IndexNow. |
 | `MCP_API_KEY_*` wrong in a `curl` test | `{"error":"Missing or invalid API key"}`, HTTP 401. |
 | Cloud dev environment read key stale | Tool calls from cloud sessions return 401. |
@@ -161,14 +164,6 @@ Rotate via Supabase dashboard → Project Settings → Database → "Reset
 database password." The Session pooler host stays the same; only the
 password changes. If you need the full current URL, copy it from
 Railway's variable; the password manager may hold only the password.
-
-**`SUPABASE_SERVICE_ROLE_KEY`** — A Supabase **secret key** (`sb_secret_…`),
-not the legacy service-role JWT. Legacy JWT keys were disabled and the
-legacy HS256 JWT secret revoked on 2026-10-22. To rotate: Supabase →
-Project Settings → API Keys → Secret keys → create a new key with a dated
-name (e.g. `biga-railway-YYYY-MM-DD`) → save it in the password manager →
-set it on Railway → deploy → verify an upload (below) → delete every other
-secret key. Railway is the only consumer.
 
 **`MCP_API_KEY_READ`** — Generate, then update Railway, Netlify, the cloud
 dev environment's network secret (`mcp.accidentalrecipes.com`), and `.env.local`. Redeploy Railway and
@@ -218,12 +213,6 @@ Test whether a credential **works**. Never print, echo, or measure it.
 - **`DATABASE_URL`:** connect and run `SELECT 1`, printing only PASS/FAIL
   and the error code (`28P01` = wrong password). Node with the `postgres`
   package from a biga-mcp checkout works; `psql` isn't installed on the PC.
-- **`SUPABASE_SERVICE_ROLE_KEY` (production path):** call
-  `update_recipe_image` with `force: false` on a recipe that already has a
-  stored hero, using that hero's own public URL as the source. `The resource
-  already exists` means the key passed auth, and nothing is modified. Find
-  such a recipe first with `get_recipe` (look for `"storage_path"`); on a
-  recipe with no hero, the upload would succeed and publish.
 - **Supabase key identity:** compare the start of the value with the
   partly-masked keys under Supabase → API Keys. Don't rely on length or
   shape alone.
@@ -252,8 +241,9 @@ Test whether a credential **works**. Never print, echo, or measure it.
 - `INDEXNOW_SUBMIT_KEY` on Netlify MUST equal the same on Railway. Netlify
   stores per-context values; check that every context (including "dev")
   matches or is empty.
-- `SUPABASE_SERVICE_ROLE_KEY` on Railway MUST match a key listed under
-  Supabase → API Keys → Secret keys, and SHOULD be the only key listed.
+- Supabase → Project Settings → API Keys → Secret keys MUST be empty.
+  Nothing uses a Supabase secret key since 2026-12-01 (2FI-792); a key
+  listed there is unaccounted for.
 - `DATABASE_URL` on Railway MUST be the SESSION POOLER URL
   (`aws-0-…pooler.supabase.com`), not the direct URL — direct fails DNS
   on many networks (per `lib/env.ts`).
@@ -320,6 +310,7 @@ Test whether a credential **works**. Never print, echo, or measure it.
 | 2026-05-07 | `DATABASE_URL` (password reset; stale Claude Desktop copy found) | 2FI-253 |
 | 2026-10-22 | Supabase legacy JWT keys disabled, legacy HS256 secret revoked, old secret key deleted | 2FI-642 |
 | 2026-10-23 | `DATABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `MCP_API_KEY_WRITE`, `MCP_API_KEY_READ` (twice), `INDEXNOW_SUBMIT_KEY` | 2FI-642 |
+| 2026-12-01 | `SUPABASE_SERVICE_ROLE_KEY` retired: Railway variable removed, the one Supabase secret key deleted, upload code removed from biga-mcp; Claude Desktop `biga` entry and its `.bak` removed from the Windows PC | 2FI-792 |
 
 ---
 
@@ -335,3 +326,4 @@ Test whether a credential **works**. Never print, echo, or measure it.
 - 2FI-100 — HTTP transport selection (introduced `MCP_SERVER_URL`)
 - 2FI-178 — Sentry wiring (introduced `SENTRY_AUTH_TOKEN` requirement)
 - 2FI-215 — Image storage (introduced `SUPABASE_SERVICE_ROLE_KEY` need)
+- 2FI-792 — Retired `SUPABASE_SERVICE_ROLE_KEY` and the Windows PC's Claude Desktop `biga` entry
