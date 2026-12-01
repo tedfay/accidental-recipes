@@ -2,7 +2,7 @@ import Markdown from 'react-markdown';
 
 export default function MarkdownBody({ markdown }: { markdown: string }) {
   return (
-    <div>
+    <div className="space-y-4 leading-relaxed text-ink-secondary">
       <Markdown
         components={{
           a: ({ href, children }) => (
