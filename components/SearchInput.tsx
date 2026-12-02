@@ -21,7 +21,7 @@ export default function SearchInput({ value, onChange }: SearchInputProps) {
       ref={inputRef}
       type="search"
       aria-label="Search recipes"
-      placeholder="Search recipes\u2026"
+      placeholder="Search recipes…"
       defaultValue={value}
       onChange={(e) => onChange(e.target.value)}
       className="w-full rounded-md border border-border bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"

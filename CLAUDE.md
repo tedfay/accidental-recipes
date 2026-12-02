@@ -314,6 +314,8 @@ names in each result's `references`, with counts from
 `notLinksTo`. This surface demonstrates the knowledge graph. Keep it visually
 secondary to the recipe grid.
 
+The ingredient box narrows the list to ingredients whose name or alternate name contains the text. Return selects the ingredient whose name or alternate name is typed exactly, or the only one whose name or alternate name contains the text; otherwise a message says how many match or that none does (`lib/ingredient-filter.ts`, decisions 300 and 303). Category names match the order list in that file ignoring case, spaces and underscores, and a category not on the list follows the listed ones (decision 299).
+
 What the home page must NOT have: hero banner, featured recipe carousel,
 editorial content, personalization UI (sessionStorage structure may exist
 from prior sessions — do not remove it, but do not build UI against it now).

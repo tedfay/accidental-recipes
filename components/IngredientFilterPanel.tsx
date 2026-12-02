@@ -1,31 +1,8 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, type KeyboardEvent } from 'react';
 import type { IngredientSummary } from '@/types/ingredient';
-
-const CATEGORY_ORDER = [
-  'protein',
-  'legume',
-  'vegetable',
-  'fruit',
-  'allium',
-  'herb',
-  'spice',
-  'starch',
-  'dairy',
-  'fat',
-  'flavor_base',
-  'acid',
-  'liquid',
-  'sweetener',
-  'condiment',
-  'nut',
-  'seed',
-  'alcohol',
-  'leavening',
-  'thickener',
-  'other',
-] as const;
+import { groupIngredients, resolveIngredientEnter } from '@/lib/ingredient-filter';
 
 interface IngredientFilterPanelProps {
   ingredients: IngredientSummary[];
@@ -43,6 +20,7 @@ export default function IngredientFilterPanel({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [desktopOpen, setDesktopOpen] = useState(false);
   const [filterText, setFilterText] = useState('');
+  const [enterMessage, setEnterMessage] = useState<string | null>(null);
   const activeCount = selectedIngredients.size;
 
   const nameMap = useMemo(() => {
@@ -58,41 +36,33 @@ export default function IngredientFilterPanel({
     [selectedIngredients, nameMap],
   );
 
-  const { orderedCategories, grouped } = useMemo(() => {
-    const lowerFilter = filterText.toLowerCase();
-    const g = new Map<string, IngredientSummary[]>();
+  const groups = useMemo(
+    () => groupIngredients(ingredients, frequencyMap, selectedIngredients, filterText),
+    [ingredients, frequencyMap, selectedIngredients, filterText],
+  );
 
-    for (const ing of ingredients) {
-      const count = frequencyMap[ing.id] ?? 0;
-
-      if (count === 0 && !selectedIngredients.has(ing.id)) continue;
-
-      if (lowerFilter && !ing.name.toLowerCase().includes(lowerFilter)) continue;
-
-      const cat = ing.category || 'other';
-      const list = g.get(cat);
-      if (list) {
-        list.push(ing);
-      } else {
-        g.set(cat, [ing]);
-      }
-    }
-
-    for (const list of g.values()) {
-      list.sort(
-        (a, b) => (frequencyMap[b.id] ?? 0) - (frequencyMap[a.id] ?? 0),
-      );
-    }
-
-    const ordered = CATEGORY_ORDER.filter((cat) => g.has(cat));
-    return { orderedCategories: ordered, grouped: g };
-  }, [ingredients, frequencyMap, selectedIngredients, filterText]);
+  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const { select, message } = resolveIngredientEnter(
+      filterText,
+      ingredients,
+      frequencyMap,
+      selectedIngredients,
+    );
+    if (select !== null) onToggle(select);
+    setEnterMessage(message);
+  };
 
   const searchInput = (
     <input
       type="text"
       value={filterText}
-      onChange={(e) => setFilterText(e.target.value)}
+      onChange={(e) => {
+        setFilterText(e.target.value);
+        setEnterMessage(null);
+      }}
+      onKeyDown={handleKeyDown}
       placeholder="Search ingredients..."
       className="w-full rounded border border-border bg-transparent px-2 py-1.5 text-xs text-ink-secondary placeholder:text-ink-muted focus:border-ink-muted focus:outline-none"
     />
@@ -113,51 +83,58 @@ export default function IngredientFilterPanel({
   );
 
   const panelContent = (
-    <div
-      className="space-y-2"
-      role="group"
-      aria-label="Filter by ingredient"
-    >
-      {orderedCategories.map((category, idx) => {
-        const items = grouped.get(category)!;
-        return (
-          <div key={category}>
-            {idx > 0 && (
-              <div className="mb-2 border-t border-border-subtle" />
-            )}
-            <div className="space-y-0.5">
-              {items.map((ing) => {
-                const isSelected = selectedIngredients.has(ing.id);
-                const count = frequencyMap[ing.id] ?? 0;
-                return (
-                  <button
-                    key={ing.id}
-                    type="button"
-                    aria-pressed={isSelected}
-                    onClick={() => onToggle(ing.id)}
-                    className={`flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current ${
-                      isSelected
-                        ? 'font-medium text-ink'
-                        : 'text-ink-muted hover:text-ink-secondary'
-                    }`}
-                  >
-                    <span className="flex-1 truncate">{ing.name}</span>
-                    <span className="tabular-nums text-[10px] text-ink-muted">
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
+    <>
+      <p
+        aria-live="polite"
+        className={`text-xs text-ink-muted${enterMessage ? ' pb-2' : ''}`}
+      >
+        {enterMessage}
+      </p>
+      <div
+        className="space-y-2"
+        role="group"
+        aria-label="Filter by ingredient"
+      >
+        {groups.map(({ key, items }, idx) => {
+          return (
+            <div key={key}>
+              {idx > 0 && (
+                <div className="mb-2 border-t border-border-subtle" />
+              )}
+              <div className="space-y-0.5">
+                {items.map((ing) => {
+                  const isSelected = selectedIngredients.has(ing.id);
+                  const count = frequencyMap[ing.id] ?? 0;
+                  return (
+                    <button
+                      key={ing.id}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => onToggle(ing.id)}
+                      className={`flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current ${
+                        isSelected
+                          ? 'font-medium text-ink'
+                          : 'text-ink-muted hover:text-ink-secondary'
+                      }`}
+                    >
+                      <span className="flex-1 truncate">{ing.name}</span>
+                      <span className="tabular-nums text-[10px] text-ink-muted">
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        );
-      })}
-      {orderedCategories.length === 0 && (
-        <p className="py-2 text-xs text-ink-muted">
-          No matching ingredients.
-        </p>
-      )}
-    </div>
+          );
+        })}
+        {groups.length === 0 && (
+          <p className="py-2 text-xs text-ink-muted">
+            No matching ingredients.
+          </p>
+        )}
+      </div>
+    </>
   );
 
   return (
