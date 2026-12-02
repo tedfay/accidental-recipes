@@ -19,6 +19,7 @@ export default function SearchInput({ value, onChange }: SearchInputProps) {
   return (
     <input
       ref={inputRef}
+      id="recipe-search"
       type="search"
       aria-label="Search recipes"
       placeholder="Search recipes…"

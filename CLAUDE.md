@@ -316,6 +316,8 @@ secondary to the recipe grid.
 
 The ingredient box narrows the list to ingredients whose name or alternate name contains the text. Return selects the ingredient whose name or alternate name is typed exactly, or the only one whose name or alternate name contains the text; otherwise a message says how many match or that none does (`lib/ingredient-filter.ts`, decisions 300 and 303). Category names match the order list in that file ignoring case, spaces and underscores, and a category not on the list follows the listed ones (decision 299).
 
+Applied filters show in one row under the recipe search box, on mobile and desktop, whenever a filter is applied: each filter is a button with its type and value that removes it, followed by "Clear all", which removes every filter and keeps the recipe search text (`components/AppliedFilters.tsx`, `lib/applied-filters.ts`, decisions 304 and 305). After a removal, focus moves to the next filter, else the previous one, else the recipe search box.
+
 What the home page must NOT have: hero banner, featured recipe carousel,
 editorial content, personalization UI (sessionStorage structure may exist
 from prior sessions — do not remove it, but do not build UI against it now).

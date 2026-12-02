@@ -23,19 +23,6 @@ export default function IngredientFilterPanel({
   const [enterMessage, setEnterMessage] = useState<string | null>(null);
   const activeCount = selectedIngredients.size;
 
-  const nameMap = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const ing of ingredients) {
-      m.set(ing.id, ing.name);
-    }
-    return m;
-  }, [ingredients]);
-
-  const selectedNames = useMemo(
-    () => [...selectedIngredients].map((id) => nameMap.get(id) ?? id),
-    [selectedIngredients, nameMap],
-  );
-
   const groups = useMemo(
     () => groupIngredients(ingredients, frequencyMap, selectedIngredients, filterText),
     [ingredients, frequencyMap, selectedIngredients, filterText],
@@ -66,20 +53,6 @@ export default function IngredientFilterPanel({
       placeholder="Search ingredients..."
       className="w-full rounded border border-border bg-transparent px-2 py-1.5 text-xs text-ink-secondary placeholder:text-ink-muted focus:border-ink-muted focus:outline-none"
     />
-  );
-
-  const filterSummary = activeCount > 0 && (
-    <div className="flex flex-wrap items-center gap-1 text-xs text-ink-muted">
-      <span className="text-ink-muted">Filtering:</span>
-      {selectedNames.map((name, i) => (
-        <span key={name}>
-          <span className="text-ink-secondary">{name}</span>
-          {i < selectedNames.length - 1 && (
-            <span className="text-border">{' + '}</span>
-          )}
-        </span>
-      ))}
-    </div>
   );
 
   const panelContent = (
@@ -153,7 +126,6 @@ export default function IngredientFilterPanel({
             </span>
           )}
         </button>
-        {filterSummary && <div className="mt-2">{filterSummary}</div>}
       </div>
 
       {/* Mobile: bottom sheet */}
@@ -251,7 +223,6 @@ export default function IngredientFilterPanel({
               </button>
             </div>
             <div className="mb-3">{searchInput}</div>
-            {filterSummary && <div className="mb-3">{filterSummary}</div>}
             {panelContent}
           </div>
         )}
