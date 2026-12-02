@@ -43,7 +43,18 @@ function isAvailable(
   return (frequencyMap[ing.id] ?? 0) > 0 || selected.has(ing.id);
 }
 
-/** Groups available ingredients whose name contains the filter text (decision 299). */
+/** Name or any alternate name contains the lowercased text (decision 303). */
+function containsText(ing: IngredientSummary, needle: string): boolean {
+  return (
+    ing.name.toLowerCase().includes(needle) ||
+    ing.alternateNames.some((alt) => alt.toLowerCase().includes(needle))
+  );
+}
+
+/**
+ * Groups available ingredients whose name or alternate name contains the filter text
+ * (decisions 299 and 303).
+ */
 export function groupIngredients(
   ingredients: IngredientSummary[],
   frequencyMap: Record<string, number>,
@@ -55,7 +66,7 @@ export function groupIngredients(
 
   for (const ing of ingredients) {
     if (!isAvailable(ing, frequencyMap, selected)) continue;
-    if (needle && !ing.name.toLowerCase().includes(needle)) continue;
+    if (needle && !containsText(ing, needle)) continue;
     const key = categoryKey(ing.category);
     const list = groups.get(key);
     if (list) list.push(ing);
@@ -78,7 +89,7 @@ export function groupIngredients(
   return keys.map((key) => ({ key, items: groups.get(key)! }));
 }
 
-/** What Return in the ingredient box does (decision 300). */
+/** What Return in the ingredient box does (decisions 300 and 303). */
 export function resolveIngredientEnter(
   text: string,
   ingredients: IngredientSummary[],
@@ -96,7 +107,7 @@ export function resolveIngredientEnter(
       ing.alternateNames.some((alt) => alt.toLowerCase() === needle),
   );
   const matches =
-    exact.length > 0 ? exact : available.filter((ing) => ing.name.toLowerCase().includes(needle));
+    exact.length > 0 ? exact : available.filter((ing) => containsText(ing, needle));
 
   if (matches.length === 1) {
     const id = matches[0].id;
