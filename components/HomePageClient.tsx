@@ -4,7 +4,9 @@ import { useState, useCallback, useRef, useEffect, lazy, Suspense } from 'react'
 import type { SearchResult } from '@/types/recipe';
 import type { IngredientSummary } from '@/types/ingredient';
 import { pagePath } from '@/lib/record-page';
+import { ingredientFilters } from '@/lib/applied-filters';
 import SearchInput from './SearchInput';
+import AppliedFilters from './AppliedFilters';
 import RecipeGrid from './RecipeGrid';
 
 const IngredientFilterPanel = lazy(() => import('./IngredientFilterPanel'));
@@ -144,31 +146,22 @@ export default function HomePageClient({
     [searchText, fetchResults],
   );
 
-  const handleClearFilters = useCallback(() => {
-    setSearchText('');
+  const handleClearAll = useCallback(() => {
     setSelectedIngredients(new Set());
     clearSession();
-    fetchResults('', new Set());
-  }, [fetchResults]);
-
-  const hasActiveFilters = searchText.trim().length > 0 || selectedIngredients.size > 0;
+    fetchResults(searchText, new Set());
+  }, [searchText, fetchResults]);
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-3">
-        <div className="flex-1">
-          <SearchInput value={searchText} onChange={handleSearchChange} />
-        </div>
-        {hasActiveFilters && (
-          <button
-            type="button"
-            onClick={handleClearFilters}
-            className="shrink-0 rounded-lg border border-border px-3 py-2 text-sm text-ink-secondary hover:border-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
-          >
-            Clear filters
-          </button>
-        )}
-      </div>
+      <SearchInput value={searchText} onChange={handleSearchChange} />
+
+      <AppliedFilters
+        filters={ingredientFilters(selectedIngredients, ingredients)}
+        onRemove={handleIngredientToggle}
+        onClearAll={handleClearAll}
+        emptyFocusId="recipe-search"
+      />
 
       {error && (
         <p className="text-sm text-red-600" role="alert">
