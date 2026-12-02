@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Gate: ingredient panel grouping and Return key (decisions 299, 300) and the search
-# placeholder (decision 301).
+# Gate: ingredient panel grouping and Return key (decisions 299, 300, 303) and the search
+# placeholder (decision 301). Revised for decision 303 at review.
 # Written by Claude chat; Claude Code runs it and pastes the whole output. Do not edit.
 #   bash scripts/gate-ingredient-return.sh        (after npm ci)
 set -u
@@ -28,12 +28,13 @@ actual="$(git diff --name-only "$BASE"...HEAD | sort)"
 
 echo "== 3. Claude chat's files unchanged (SHA-256)"
 check_sha() { local got; got="$(sha256sum "$2" | cut -d' ' -f1)"; [ "$got" = "$1" ] && ok "$2" || bad "$2: $got"; }
-check_sha 338ba0cfc7c6f01932146070033dae8f6d6d48b02ab9d47a764a4ea5586fd642 lib/ingredient-filter.conformance.test.ts
+check_sha fc1a9feda366d63454836700b27580ed5541ad040f6751d368137bdae63ab168 lib/ingredient-filter.conformance.test.ts
 check_sha 3932779e1ac800dba5bccd6cf67a66436237462aca5e6c35e8d7f248e7092587 components/IngredientFilterPanel.conformance.test.tsx
 check_sha 63b284b4fe09d895271c52b3e31f2c1dd2247c5c821cd9642f15326385381f7a components/SearchInput.conformance.test.tsx
 
 echo "== 4. CLAUDE.md carries the briefed text"
-grep -qF 'The ingredient box narrows the list as you type. Return selects the ingredient whose name or alternate name is typed exactly, or the only one whose name contains the text; otherwise a message says how many match or that none does (`lib/ingredient-filter.ts`, decision 300). Category names match the order list in that file ignoring case, spaces and underscores, and a category not on the list follows the listed ones (decision 299).' CLAUDE.md && ok "browse by ingredient paragraph" || bad "browse by ingredient paragraph missing"
+grep -qF 'The ingredient box narrows the list to ingredients whose name or alternate name contains the text. Return selects the ingredient whose name or alternate name is typed exactly, or the only one whose name or alternate name contains the text; otherwise a message says how many match or that none does (`lib/ingredient-filter.ts`, decisions 300 and 303). Category names match the order list in that file ignoring case, spaces and underscores, and a category not on the list follows the listed ones (decision 299).' CLAUDE.md && ok "browse by ingredient paragraph (decision 303 text)" || bad "browse by ingredient paragraph missing"
+grep -qF 'The ingredient box narrows the list as you type.' CLAUDE.md && bad "decision 300 paragraph still present" || ok "decision 300 paragraph replaced"
 [ "$(git diff "$BASE"...HEAD -- CLAUDE.md | grep -cE '^-[^-]')" -eq 0 ] && ok "CLAUDE.md: lines added only" || bad "CLAUDE.md: lines removed or changed"
 
 echo "== 5. Typecheck and build"
@@ -45,18 +46,18 @@ NETLIFY=true MCP_SERVER_URL=https://mcp.invalid MCP_API_KEY_READ=gate-placeholde
   NEXT_TELEMETRY_DISABLED=1 npx next build >/tmp/gate-ir-build.log 2>&1 && ok "next build" || { bad "next build"; tail -30 /tmp/gate-ir-build.log; }
 
 echo "== 6. New tests"
-for f in 'lib/ingredient-filter.conformance.test.ts:20' 'components/IngredientFilterPanel.conformance.test.tsx:7' 'components/SearchInput.conformance.test.tsx:3'; do
+for f in 'lib/ingredient-filter.conformance.test.ts:27' 'components/IngredientFilterPanel.conformance.test.tsx:7' 'components/SearchInput.conformance.test.tsx:3'; do
   file="${f%:*}"; n="${f##*:}"
   npx vitest run "$file" >/tmp/gate-ir-one.log 2>&1
   line="$(grep -E '^\s+Tests ' /tmp/gate-ir-one.log | tail -1 | sed 's/^ *//')"
   [ "$line" = "Tests  $n passed ($n)" ] && ok "$file: $line" || { bad "$file: '$line', expected $n passed"; grep -E '×|FAIL' /tmp/gate-ir-one.log | head; }
 done
 
-echo "== 7. Full suite: 261 passed"
+echo "== 7. Full suite: 268 passed"
 npx vitest run >/tmp/gate-ir-all.log 2>&1
 grep -E '^\s+Test Files ' /tmp/gate-ir-all.log | tail -1 | sed 's/^ *//'
 line="$(grep -E '^\s+Tests ' /tmp/gate-ir-all.log | tail -1 | sed 's/^ *//')"; echo "$line"
-[ "$line" = "Tests  261 passed (261)" ] && ok "261 of 261" || { bad "expected 'Tests  261 passed (261)'"; grep -E '×|FAIL' /tmp/gate-ir-all.log | head -20; }
+[ "$line" = "Tests  268 passed (268)" ] && ok "268 of 268" || { bad "expected 'Tests  268 passed (268)'"; grep -E '×|FAIL' /tmp/gate-ir-all.log | head -20; }
 
 echo
 [ "$fail" -eq 0 ] && echo "GATE PASS" || { echo "GATE FAIL"; exit 1; }

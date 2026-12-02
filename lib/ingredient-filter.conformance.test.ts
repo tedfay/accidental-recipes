@@ -14,6 +14,9 @@
  * alternate name matches the typed text exactly (ignoring case) is selected; otherwise, if
  * exactly one ingredient partly matches, it is selected; if several partly match, a message
  * says how many and asks to pick one; if none match, a message says so.
+ * Decision 303 (Ted, 2026-12-02, at review): the list and Return's partial matching both
+ * check names and alternate names, so one rule serves both. Found at review: "bay leaves"
+ * + Return selected bay leaf while the list said "No matching ingredients.".
  *
  * Interface: lib/ingredient-filter.ts, safe in the browser (imports types only), exports
  *   CATEGORY_ORDER: readonly string[]   (the panel's order list, moved here unchanged)
@@ -27,8 +30,8 @@
  *   - A group's key is its category name lowercased with spaces and underscores removed;
  *     a null category counts as 'other'.
  * groupIngredients:
- *   - Keeps available ingredients whose name contains the trimmed filter text, ignoring case
- *     (an empty filter keeps all available ingredients).
+ *   - Keeps available ingredients whose name or any alternate name contains the trimmed
+ *     filter text, ignoring case (an empty filter keeps all available ingredients).
  *   - Groups whose key matches a CATEGORY_ORDER entry (normalized the same way) come first,
  *     in list order; the rest follow, sorted by key.
  *   - Items within a group are sorted by count, highest first; equal counts keep input order.
@@ -36,8 +39,9 @@
  *   - Text is trimmed. Empty text: { select: null, message: null }.
  *   - Exact matches: available ingredients whose name or any alternate name equals the text,
  *     ignoring case. One exact match: it is the match. Several: message, as below.
- *   - Otherwise partial matches: available ingredients whose name contains the text, ignoring
- *     case (the same rule the list uses). One: it is the match. Several or none: message.
+ *   - Otherwise partial matches: available ingredients whose name or any alternate name
+ *     contains the text, ignoring case (the same rule the list uses), each ingredient counted
+ *     once. One: it is the match. Several or none: message.
  *   - A match not yet selected: { select: id, message: null }. A match already selected:
  *     { select: null, message: null } (Return never deselects).
  *   - Several matches: `${n} ingredients match "${text}". Pick one below.`
@@ -68,11 +72,15 @@ const TOMATOES = [
   ing('t3', 'tomato sauce', 'Flavor base'),
   ing('t4', 'tomatoes', 'Vegetable'),
 ];
-const COUNTS: Record<string, number> = { t1: 1, t2: 1, t3: 1, t4: 1, c1: 3, z0: 0 };
+const COUNTS: Record<string, number> = { t1: 1, t2: 1, t3: 1, t4: 1, c1: 3, z0: 0, b1: 6, l1: 4, p1: 4 };
 const POOL = [
   ...TOMATOES,
   ing('c1', 'coriander', 'Herb', ['cilantro']),
   ing('z0', 'tomatillo', 'Vegetable'),
+  // Production-shaped alternate names (2026-12-02).
+  ing('b1', 'bay leaf', 'Herb', ['bay leaves']),
+  ing('l1', 'lemon', 'Fruit', ['lemons']),
+  ing('p1', 'parsley', 'Herb', ['Italian parsley']),
 ];
 
 describe('CATEGORY_ORDER', () => {
@@ -131,6 +139,20 @@ describe('groupIngredients (decision 299)', () => {
   it('the filter ignores case and surrounding spaces', () => {
     const groups = groupIngredients(POOL, COUNTS, new Set(), '  TOMATO PASTE ');
     expect(groups.flatMap((g) => g.items.map((i) => i.id))).toEqual(['t2']);
+  });
+
+  it('an alternate name lists its ingredient (decision 303: "bay leaves")', () => {
+    const groups = groupIngredients(POOL, COUNTS, new Set(), 'bay leaves');
+    expect(groups.flatMap((g) => g.items.map((i) => i.id))).toEqual(['b1']);
+  });
+
+  it('part of an alternate name lists its ingredient, ignoring case', () => {
+    expect(groupIngredients(POOL, COUNTS, new Set(), 'CILAN').flatMap((g) => g.items.map((i) => i.id))).toEqual(['c1']);
+    expect(groupIngredients(POOL, COUNTS, new Set(), 'italian').flatMap((g) => g.items.map((i) => i.id))).toEqual(['p1']);
+  });
+
+  it('an ingredient matching by name and alternate name is listed once', () => {
+    expect(groupIngredients(POOL, COUNTS, new Set(), 'lemo').flatMap((g) => g.items.map((i) => i.id))).toEqual(['l1']);
   });
 
   it('an ingredient with no recipes is left out unless selected', () => {
@@ -192,11 +214,40 @@ describe('resolveIngredientEnter (decision 300)', () => {
     });
   });
 
-  it('partial matches use names only, not alternate names (same rule as the list)', () => {
-    expect(resolveIngredientEnter('cilan', POOL, COUNTS, none)).toEqual({
+  it('one partial match on an alternate name selects it (decision 303)', () => {
+    expect(resolveIngredientEnter('cilan', POOL, COUNTS, none)).toEqual({ select: 'c1', message: null });
+    expect(resolveIngredientEnter('Italian', POOL, COUNTS, none)).toEqual({ select: 'p1', message: null });
+  });
+
+  it('an exact alternate name with more words than the name selects it ("bay leaves")', () => {
+    expect(resolveIngredientEnter('bay leaves', POOL, COUNTS, none)).toEqual({ select: 'b1', message: null });
+  });
+
+  it('name and alternate-name partial matches count together', () => {
+    const ings = [ing('a', 'parsley root', 'Vegetable'), ing('b', 'parsley', 'Herb', ['Italian parsley'])];
+    expect(resolveIngredientEnter('parsl', ings, { a: 1, b: 1 }, none)).toEqual({
       select: null,
-      message: 'No ingredient matches "cilan".',
+      message: '2 ingredients match "parsl". Pick one below.',
     });
+    const alts = [ing('a', 'scallion', 'Allium', ['green onion']), ing('b', 'onion', 'Allium', ['onions'])];
+    expect(resolveIngredientEnter('onio', alts, { a: 1, b: 1 }, none)).toEqual({
+      select: null,
+      message: '2 ingredients match "onio". Pick one below.',
+    });
+  });
+
+  it('an ingredient matching by name and alternate name counts once', () => {
+    expect(resolveIngredientEnter('lemo', POOL, COUNTS, none)).toEqual({ select: 'l1', message: null });
+  });
+
+  it('every ingredient the list shows for the text is a Return candidate (one rule)', () => {
+    for (const text of ['tomato', 'cilan', 'bay', 'lemo', 'italian', 'zzqx']) {
+      const listed = groupIngredients(POOL, COUNTS, none, text).flatMap((g) => g.items.map((i) => i.id));
+      const r = resolveIngredientEnter(text, POOL, COUNTS, none);
+      if (listed.length === 1) expect(r).toEqual({ select: listed[0], message: null });
+      else if (listed.length === 0) expect(r.message).toBe(`No ingredient matches "${text}".`);
+      else expect(r.message).toBe(`${listed.length} ingredients match "${text}". Pick one below.`);
+    }
   });
 
   it('an ingredient with no recipes is not matched unless selected', () => {
