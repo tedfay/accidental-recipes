@@ -16,6 +16,8 @@
  *                      'search_content' with the given keys only (no undefined values);
  *                      returns the body's results array ([{ record, siteDefaults }]).
  *   countLinks(type)   calls 'count_links' with { type }; returns the body's counts object.
+ *   countLinks(type, sourceType)  2FI-834, decision 356: calls 'count_links' with
+ *                      { type, sourceType }; with no sourceType the key is left out.
  *   McpNotFoundError   thrown when a body is { error: 'not found' }.
  *   McpToolError       thrown when a body has any other `error`; its message contains it.
  *                      The two are separate classes: a not-found is not an McpToolError.
@@ -107,6 +109,23 @@ describe('countLinks', () => {
     callMcpTool.mockResolvedValueOnce({ counts: { a: 2 } });
     await expect(countLinks('Entity')).resolves.toEqual({ a: 2 });
     expect(callMcpTool).toHaveBeenCalledWith('count_links', { type: 'Entity' });
+  });
+
+  it('2FI-834, decision 356: with a source type, calls count_links with { type, sourceType }', async () => {
+    callMcpTool.mockResolvedValueOnce({ counts: { a: 1 } });
+    await expect(countLinks('Entity', 'Recipe')).resolves.toEqual({ a: 1 });
+    expect(callMcpTool).toHaveBeenCalledWith('count_links', { type: 'Entity', sourceType: 'Recipe' });
+  });
+
+  it('2FI-834: with no source type, the args hold no sourceType key at all', async () => {
+    callMcpTool.mockResolvedValueOnce({ counts: {} });
+    await countLinks('Entity');
+    expect(Object.keys(callMcpTool.mock.calls[0]![1] as object)).toEqual(['type']);
+  });
+
+  it('2FI-834: an error body still throws McpToolError', async () => {
+    callMcpTool.mockResolvedValueOnce({ error: 'unknown type "Recipie"' });
+    await expect(countLinks('Entity', 'Recipie')).rejects.toBeInstanceOf(McpToolError);
   });
 });
 

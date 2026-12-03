@@ -11,7 +11,10 @@
  * values and is safe in the browser.
  *
  * Interface: app/page.tsx's default export (async) calls searchContent({ type: 'Recipe',
- * limit: 200 }), searchContent({ type: 'Entity', limit: 200 }) and countLinks('Entity').
+ * limit: 200 }), searchContent({ type: 'Entity', limit: 200 }) and countLinks('Entity', 'Recipe').
+ *
+ * 2FI-834 (Claude chat, 2026-12-03), decision 356: the ingredient counts count recipes only,
+ * so each count equals what the ingredient filter (type Recipe) returns.
  * components/HomePageClient.tsx sends search_content with type 'Recipe' and limit 200.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -35,11 +38,12 @@ beforeEach(() => {
 });
 
 describe('home page', () => {
-  it('asks for up to 200 recipes and 200 Entities, and the Entity link counts', async () => {
+  it('asks for up to 200 recipes and 200 Entities, and the Entity link counts from recipes only', async () => {
     await HomePage();
     expect(searchContent).toHaveBeenCalledWith({ type: 'Recipe', limit: 200 });
     expect(searchContent).toHaveBeenCalledWith({ type: 'Entity', limit: 200 });
-    expect(countLinks).toHaveBeenCalledWith('Entity');
+    expect(countLinks).toHaveBeenCalledTimes(1);
+    expect(countLinks).toHaveBeenCalledWith('Entity', 'Recipe');
   });
 
   it("the browser's search asks for type Recipe, limit 200", () => {
