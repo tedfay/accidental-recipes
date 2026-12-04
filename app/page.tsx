@@ -22,7 +22,7 @@ export default async function HomePage() {
     const [recipeResults, entityResults, counts] = await Promise.all([
       searchContent({ type: 'Recipe', limit: 200 }),
       searchContent({ type: 'Entity', limit: 200 }),
-      countLinks('Entity'),
+      countLinks('Entity', 'Recipe'),
     ]);
 
     recipes = recipeResults.map((item) => {

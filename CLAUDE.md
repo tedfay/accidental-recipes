@@ -126,8 +126,9 @@ the wrappers in `lib/mcp-client.ts` (step 2g2, 2FI-789):
   `{ record, siteDefaults, references }` (decision 237). `linksTo` and
   `notLinksTo` take record ids (decision 207).
 - `get_jsonld({ id } | { url } | { type, slug })`: the record's JSON-LD.
-- `count_links({ type })`: for each live record of that type, how many live
-  records link to it (decision 208).
+- `count_links({ type, sourceType? })`: for each live, listed record of that type, how many
+  live, listed records link to it or to anything beneath it (decisions 208, 350); `sourceType`
+  counts only linking records of that type (decision 356).
 
 A body `{ error: 'not found' }` throws `McpNotFoundError` (pages answer 404);
 any other `error` throws `McpToolError` (pages render `McpError`), decision 230.
@@ -310,7 +311,7 @@ No results: clean empty state, no fallback suggestions.
 **Browse by ingredient**: Secondary surface. Lists Entities with
 `search_content({ type: 'Entity', limit: 200 })`, grouped under the category
 names in each result's `references`, with counts from
-`count_links({ type: 'Entity' })`. Filtering sends Entity ids as `linksTo` /
+`count_links({ type: 'Entity', sourceType: 'Recipe' })`. Filtering sends Entity ids as `linksTo` /
 `notLinksTo`. This surface demonstrates the knowledge graph. Keep it visually
 secondary to the recipe grid.
 
