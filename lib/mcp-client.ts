@@ -54,8 +54,8 @@ export async function searchContent(args: {
   return (body as { results: { record: Record<string, unknown>; siteDefaults: Record<string, unknown>; references: Record<string, unknown> }[] }).results;
 }
 
-export async function countLinks(type: string): Promise<Record<string, number>> {
-  const body = await callMcpTool('count_links', { type });
+export async function countLinks(type: string, sourceType?: string): Promise<Record<string, number>> {
+  const body = await callMcpTool('count_links', sourceType === undefined ? { type } : { type, sourceType });
   checkError(body);
   return (body as { counts: Record<string, number> }).counts;
 }
