@@ -58,7 +58,7 @@ export default function SignalZone({
           aria-label="Enrichment signals"
           className="mt-3 rounded-md border border-border bg-canvas-raised px-4 py-4 text-sm"
         >
-          {enrichment === null ? (
+          {!enrichment ? (
             <p className="text-ink-secondary">Not yet enriched.</p>
           ) : (
             <>
