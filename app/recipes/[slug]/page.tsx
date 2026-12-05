@@ -68,7 +68,7 @@ export default async function RecipePage({ params }: PageProps) {
   const heroAlt = heroEntry?.alt ?? null;
 
   const narrative = record.narrative as { body?: string } | undefined;
-  const enrichment = record.enrichment as Record<string, unknown> | null;
+  const enrichment = (record.enrichment ?? null) as Record<string, unknown> | null;
 
   const totalIngredients = components.length;
   const resolvedIngredients = components.filter((c) => {
